@@ -1,2 +1,2 @@
 # jobnews
-Simply job applications process
+Simplify job applications process
