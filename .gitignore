@@ -1,3 +1,21 @@
+# --- jobnews: secrets ---
+credentials.json
+token.json
+
+# --- jobnews: personal data and local state ---
+cv_master.json
+tracker.db
+tracker.db.*
+tracker.db-*
+output_applications/
+playwright_profile/
+daemon.log*
+job_agents_phase2.py.bak
+
+
+# --- macOS ---
+.DS_Store
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

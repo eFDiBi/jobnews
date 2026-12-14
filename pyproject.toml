@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobnews"
+version = "0.1.0"
+description = "Automated job-search pipeline"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.4",
+    "tenacity>=9.1.4",
+    "feedparser>=6.0.14",
+    "google-genai>=3.9.0",
+    "google-api-python-client>=2.204.1",
+    "google-auth>=2.63.5",
+    "google-auth-oauthlib>=1.5.0",
+    "weasyprint>=70.0",
+    "apscheduler>=3.11.3",
+    "playwright>=1.66.0",
+    "python-json-logger>=4.2.0",
+    "python-telegram-bot>=22.8",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "hypothesis",
+    "python-json-logger",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+# Coverage is opt-in: pytest tests --cov=jobnews --cov-report=term-missing
+# Only db.py and llm_client.py are measured; fail_under applies to their combined total.
+[tool.coverage.run]
+source = ["jobnews"]
+
+[tool.coverage.report]
+# run.include is ignored when run.source is set, so filter at report time.
+include = ["*/jobnews/db.py", "*/jobnews/llm_client.py"]
+fail_under = 80
+show_missing = true

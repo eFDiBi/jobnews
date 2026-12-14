@@ -1,0 +1,358 @@
+"""Telegram control plane (human approval boxes + alerts).
+
+Ported from ``TelegramControlPlane`` in the legacy ``job_agents_phase2.py``.
+``python-telegram-bot`` is imported lazily so the package imports without it.
+Every status change goes through ``TrackerDB.update_status`` (TRANSITION_GRAPH).
+"""
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional
+
+from jobnews.agents.status import build_status_report
+from jobnews.models import StateTransitionError
+from jobnews.notifier import Notifier
+
+logger = logging.getLogger(__name__)
+
+MARKDOWN = "Markdown"
+
+
+def telegram_available() -> bool:
+    try:
+        import telegram  # noqa: F401
+        import telegram.ext  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def default_application_factory(token: str) -> Any:
+    """Build a real python-telegram-bot Application (lazy import)."""
+    from telegram.ext import Application
+
+    return Application.builder().token(token).build()
+
+
+class TelegramControlPlane:
+    """Commands, inline-button callbacks and card senders, restricted to one chat."""
+
+    def __init__(
+        self,
+        db: Any,
+        brain: Any,
+        cv_master: Dict[str, Any],
+        config: Any,
+        token: str,
+        allowed_chat_id: str,
+        application_factory: Optional[Callable[[str], Any]] = None,
+    ) -> None:
+        self.db = db
+        self.brain = brain
+        self.cv_master = cv_master
+        self.config = config
+        self._token = (token or "").strip()
+        self.allowed_chat_id = str(allowed_chat_id or "").strip()
+        self._application_factory = application_factory or default_application_factory
+        self.application: Any = None
+
+    def __repr__(self) -> str:  # never expose the token
+        return "TelegramControlPlane(allowed_chat_id=%r)" % self.allowed_chat_id
+
+    # -- authorisation -----------------------------------------------------
+    def _is_authorized(self, chat_id: Any) -> bool:
+        """Only the configured chat is served. An empty configuration denies everyone."""
+        if not self.allowed_chat_id or chat_id is None:
+            return False
+        return str(chat_id) == self.allowed_chat_id
+
+    @staticmethod
+    def _chat_id_of(update: Any) -> Any:
+        chat = getattr(update, "effective_chat", None)
+        return getattr(chat, "id", None)
+
+    # -- commands ----------------------------------------------------------
+    async def cmd_status(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        await update.message.reply_text(build_status_report(self.db), parse_mode=MARKDOWN)
+
+    async def cmd_revisar(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        drafts = self.db.get_by_status("drafted", limit=5)
+        if not drafts:
+            await update.message.reply_text("No hay borradores en estado `drafted` para revisar.")
+            return
+        for item in drafts:
+            await self.send_draft_card(context, self._chat_id_of(update), item)
+
+    async def cmd_entrevistas(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        prepped = self.db.get_by_status("prep_ready", limit=5)
+        if not prepped:
+            await update.message.reply_text("No hay dossiers de entrevista listos todavía.")
+            return
+        for item in prepped:
+            dossier_name = Path(item["prep_report_path"]).name if item.get("prep_report_path") else "N/A"
+            msg = (
+                f"*ENTREVISTA & DOSSIER LISTO #{item['id']}*\n"
+                f"*Puesto:* {item['role_title']}\n"
+                f"*Empresa:* {item['company']}\n"
+                f"*Borrador Gmail:* `{item.get('gmail_draft_id') or 'Revisar Drafts'}`\n"
+                f"*Dossier Prep:* `{dossier_name}`\n"
+                f"*Notas:* {item.get('notes') or 'Sin notas'}"
+            )
+            await update.message.reply_text(msg, parse_mode=MARKDOWN)
+
+    async def cmd_postular(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        ready_items = self.db.get_by_status("ready_to_submit", limit=5)
+        if not ready_items:
+            await update.message.reply_text(
+                "No hay formularios en estado `ready_to_submit` esperando confirmación."
+            )
+            return
+        for item in ready_items:
+            await self.send_ready_to_submit_card(context, self._chat_id_of(update), item)
+
+    # -- cards -------------------------------------------------------------
+    async def send_ready_to_submit_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+        bot = getattr(context_or_bot, "bot", context_or_bot)
+        shot_path = Path(item.get("screenshot_path") or "")
+        caption = (
+            f"*CAJA NARANJA 2 — REVISIÓN PRE-ENVÍO #{item['id']}*\n"
+            f"*Puesto:* {item['role_title']}\n"
+            f"*Empresa:* {item['company']}\n"
+            f"*URL:* {item.get('url') or 'N/A'}\n"
+            f"*Detalle:* {item.get('notes') or 'Formulario completado y pausado.'}\n\n"
+            f"Confirmá si autorizás registrar el envío final (`applied`) o si preferís revisarlo manualmente."
+        )
+        keyboard = InlineKeyboardMarkup(
+            [[
+                InlineKeyboardButton("OK Final — Marcar Enviada (applied)", callback_data=f"submit_ok:{item['id']}"),
+                InlineKeyboardButton("Revisar Manual (needs_human)", callback_data=f"hold:{item['id']}"),
+            ]]
+        )
+        if item.get("screenshot_path") and shot_path.is_file() and shot_path.suffix.lower() == ".png":
+            with open(shot_path, "rb") as img:
+                await bot.send_photo(
+                    chat_id=chat_id, photo=img, caption=caption,
+                    parse_mode=MARKDOWN, reply_markup=keyboard,
+                )
+        else:
+            await bot.send_message(
+                chat_id=chat_id, text=caption, parse_mode=MARKDOWN, reply_markup=keyboard
+            )
+
+    async def send_draft_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+        reasons = json.loads(item.get("scout_reasons_json") or "[]")
+        tailor_data = json.loads(item.get("tailor_json") or "{}")
+        gaps = tailor_data.get("fit_analysis", {}).get("gaps", [])
+        reasons_txt = "\n".join(f"  - {r}" for r in reasons[:3])
+        gaps_txt = "\n".join(f"  - {g.get('requirement')}" for g in gaps) or "  Ninguno"
+        pdf_name = Path(item["pdf_path"]).name if item.get("pdf_path") else "N/A"
+        text = (
+            f"*BORRADOR #{item['id']}* (Score: {item.get('scout_score')}/100)\n"
+            f"*Puesto:* {item['role_title']}\n"
+            f"*Empresa:* {item['company']}\n"
+            f"*URL:* {item.get('url') or 'N/A'}\n\n"
+            f"*Por qué encaja:*\n{reasons_txt}\n\n"
+            f"*Gaps honestos detectados:*\n{gaps_txt}\n\n"
+            f"Archivo generado: `{pdf_name}`"
+        )
+        keyboard = InlineKeyboardMarkup(
+            [[
+                InlineKeyboardButton("Aprobar CV (-> approved)", callback_data=f"approve:{item['id']}"),
+                InlineKeyboardButton("Descartar", callback_data=f"discard:{item['id']}"),
+            ]]
+        )
+        bot = getattr(context_or_bot, "bot", context_or_bot)
+        await bot.send_message(chat_id=chat_id, text=text, parse_mode=MARKDOWN, reply_markup=keyboard)
+
+    async def send_text(self, text: str) -> None:
+        """Send a Markdown message to the allowed chat."""
+        bot = self._bot()
+        if bot is None or not self.allowed_chat_id:
+            logger.warning("Telegram message dropped: bot not available")
+            return
+        await bot.send_message(chat_id=int(self.allowed_chat_id), text=text, parse_mode=MARKDOWN)
+
+    def _bot(self) -> Any:
+        return getattr(self.application, "bot", None)
+
+    # -- callbacks ---------------------------------------------------------
+    # action -> (new status, DB note, text appended to the card)
+    _ACTIONS: Dict[str, tuple] = {
+        "approve": (
+            "approved", "Aprobado por humano vía Telegram (Caja Naranja 1).",
+            "*DECISIÓN HUMANA:* APROBADO (`approved`). Listo para Apply.",
+        ),
+        "discard": (
+            "discarded", "Descartado por humano vía Telegram.",
+            "*DECISIÓN HUMANA:* DESCARTADO (`discarded`).",
+        ),
+        "submit_ok": (
+            "applied", "Envío final autorizado por humano vía Telegram (Caja Naranja 2).",
+            "*CAJA NARANJA 2:* ENVÍO CONFIRMADO (`applied`).",
+        ),
+        "hold": (
+            "needs_human", "Pausado por humano para revisión manual en navegador.",
+            "*PAUSADO:* Marcado como `needs_human`.",
+        ),
+    }
+
+    async def handle_callback(self, update: Any, context: Any) -> None:
+        query = update.callback_query
+        message = getattr(query, "message", None)
+        chat_id = getattr(message, "chat_id", None)
+        if not self._is_authorized(chat_id):
+            await query.answer("No autorizado.", show_alert=True)
+            return
+        await query.answer()
+        try:
+            action, raw_id = str(query.data).split(":", 1)
+            app_id = int(raw_id)
+            new_status, note, suffix = self._ACTIONS[action]
+        except (ValueError, KeyError):
+            logger.warning("Ignoring malformed callback data")
+            return
+
+        try:
+            changed = self.db.update_status(app_id, new_status, note)
+        except StateTransitionError as exc:
+            logger.warning("Blocked transition from Telegram button %s #%s: %s", action, app_id, exc)
+            await message.reply_text(
+                f"No se pudo aplicar la acción sobre #{app_id}: la transición a `{new_status}` "
+                f"no está permitida desde el estado actual."
+            )
+            return
+        if not changed:
+            await message.reply_text(f"No encontré la postulación #{app_id}.")
+            return
+
+        base_txt = getattr(message, "caption", None) or getattr(message, "text", None) or ""
+        text = f"{base_txt}\n\n{suffix}"
+        if getattr(message, "caption", None):
+            await query.edit_message_caption(caption=text, parse_mode=MARKDOWN)
+        else:
+            await query.edit_message_text(text=text, parse_mode=MARKDOWN)
+
+    # -- application lifecycle --------------------------------------------
+    def build_application(self) -> Any:
+        """Create the Application and register handlers (None without token/library)."""
+        if not self._token:
+            return None
+        try:
+            from telegram.ext import CallbackQueryHandler, CommandHandler
+        except ImportError:
+            logger.warning("python-telegram-bot is not installed; Telegram control plane disabled")
+            return None
+        app = self._application_factory(self._token)
+        app.add_handler(CommandHandler("status", self.cmd_status))
+        app.add_handler(CommandHandler("revisar", self.cmd_revisar))
+        app.add_handler(CommandHandler("postular", self.cmd_postular))
+        app.add_handler(CommandHandler("entrevistas", self.cmd_entrevistas))
+        app.add_handler(CallbackQueryHandler(self.handle_callback))
+        self.application = app
+        return app
+
+    async def start(self) -> bool:
+        """Initialise the application and start polling. Returns False if unavailable."""
+        app = self.application or self.build_application()
+        if app is None:
+            return False
+        await app.initialize()
+        await app.start()
+        await app.updater.start_polling()
+        logger.info("Telegram bot polling started")
+        return True
+
+    async def stop(self) -> None:
+        """Stop polling and shut down; each step is attempted even if one fails."""
+        app = self.application
+        if app is None:
+            return
+        for label, step in (
+            ("updater.stop", lambda: app.updater.stop()),
+            ("application.stop", lambda: app.stop()),
+            ("application.shutdown", lambda: app.shutdown()),
+        ):
+            try:
+                await step()
+            except Exception as exc:
+                logger.warning("Telegram shutdown step %s failed: %s", label, type(exc).__name__)
+        logger.info("Telegram bot stopped")
+
+
+class TelegramNotifier(Notifier):
+    """Sends agent alerts to the allowed chat through a (late-bound) control plane."""
+
+    def __init__(self, plane: Optional[TelegramControlPlane] = None) -> None:
+        self.plane = plane
+
+    def bind(self, plane: TelegramControlPlane) -> None:
+        self.plane = plane
+
+    def _target(self) -> Optional[tuple]:
+        plane = self.plane
+        if plane is None or plane._bot() is None or not plane.allowed_chat_id:
+            logger.warning("Telegram notification dropped: bot not running")
+            return None
+        return plane, plane._bot(), int(plane.allowed_chat_id)
+
+    async def draft_ready(self, item: Dict[str, Any]) -> None:
+        t = self._target()
+        if t:
+            await t[0].send_draft_card(t[1], t[2], item)
+
+    async def ready_to_submit(self, item: Dict[str, Any]) -> None:
+        t = self._target()
+        if t:
+            await t[0].send_ready_to_submit_card(t[1], t[2], item)
+
+    async def apply_blocked(self, item: Dict[str, Any]) -> None:
+        t = self._target()
+        if t:
+            await t[1].send_message(
+                chat_id=t[2],
+                text=f"*APPLY CIRCUIT BREAKER #{item['id']} ({item['company']}):* {item.get('notes')}",
+                parse_mode=MARKDOWN,
+            )
+
+    async def interview_prepped(self, item: Dict[str, Any]) -> None:
+        t = self._target()
+        if t:
+            dossier = Path(item["prep_report_path"]).name if item.get("prep_report_path") else "N/A"
+            await t[1].send_message(
+                chat_id=t[2],
+                text=(
+                    f"*ENTREVISTA DETECTADA & DOSSIER LISTO #{item['id']}*\n"
+                    f"Empresa: *{item['company']}* ({item['role_title']})\n"
+                    f"Ya creé un borrador en tu Gmail Drafts con 3 horarios libres de tu Calendar.\n"
+                    f"Dossier guardado: `{dossier}`"
+                ),
+                parse_mode=MARKDOWN,
+            )
+
+    async def inbox_alert(self, item: Dict[str, Any]) -> None:
+        t = self._target()
+        if t:
+            await t[1].send_message(
+                chat_id=t[2],
+                text=f"*ALERTA INBOX #{item['id']} ({item['company']}):* {item.get('notes')}",
+                parse_mode=MARKDOWN,
+            )
+
+    async def status_report(self, text: str) -> None:
+        t = self._target()
+        if t:
+            await t[1].send_message(chat_id=t[2], text=text, parse_mode=MARKDOWN)
