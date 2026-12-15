@@ -97,6 +97,16 @@ class GeminiBrain:
                 return response
             except Exception as exc:
                 err_str = str(exc)
+                is_billing = "402" in err_str or "prepayment credits" in err_str.lower()
+                if is_billing:
+                    # Depleted prepaid credits: retrying cannot help, so fail fast.
+                    self.quota_errors += 1
+                    logger.error(
+                        "[Gemini-Billing] Prepayment credits depleted (HTTP 402) on '%s'; "
+                        "top up at https://aistudio.google.com/projects. Work skipped until the next run",
+                        active_model,
+                    )
+                    raise
                 is_rate_limit = "429" in err_str or "RESOURCE_EXHAUSTED" in err_str
                 is_unavailable = "503" in err_str or "UNAVAILABLE" in err_str
                 if (is_rate_limit or is_unavailable) and attempt < max_retries:
