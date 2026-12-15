@@ -6,14 +6,19 @@ Every status change goes through ``TrackerDB.update_status`` (TRANSITION_GRAPH).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
+from jobnews import health
+from jobnews.backoff import backoff_delay
 from jobnews.agents.status import build_status_report
+from jobnews.config import artifact_path
 from jobnews.models import StateTransitionError
 from jobnews.notifier import Notifier
+from jobnews.security import redact_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +39,30 @@ def default_application_factory(token: str) -> Any:
     from telegram.ext import Application
 
     return Application.builder().token(token).build()
+
+
+class _RedactingBot:
+    """Delegates to a bot, redacting secrets from outgoing message text and captions."""
+
+    def __init__(self, bot: Any) -> None:
+        self._bot = bot
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._bot, name)
+
+    async def send_message(self, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(kwargs.get("text"), str):
+            kwargs["text"] = redact_secrets(kwargs["text"])
+        return await self._bot.send_message(*args, **kwargs)
+
+    async def send_photo(self, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(kwargs.get("caption"), str):
+            kwargs["caption"] = redact_secrets(kwargs["caption"])
+        return await self._bot.send_photo(*args, **kwargs)
+
+
+def _redacting(bot: Any) -> Any:
+    return bot if bot is None or isinstance(bot, _RedactingBot) else _RedactingBot(bot)
 
 
 class TelegramControlPlane:
@@ -77,7 +106,8 @@ class TelegramControlPlane:
     async def cmd_status(self, update: Any, context: Any) -> None:
         if not self._is_authorized(self._chat_id_of(update)):
             return
-        await update.message.reply_text(build_status_report(self.db), parse_mode=MARKDOWN)
+        report = build_status_report(self.db) + health.worker_status_text(self.db)
+        await update.message.reply_text(report, parse_mode=MARKDOWN)
 
     async def cmd_revisar(self, update: Any, context: Any) -> None:
         if not self._is_authorized(self._chat_id_of(update)):
@@ -124,8 +154,9 @@ class TelegramControlPlane:
     async def send_ready_to_submit_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-        bot = getattr(context_or_bot, "bot", context_or_bot)
-        shot_path = Path(item.get("screenshot_path") or "")
+        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        stored_shot = item.get("screenshot_path") or ""
+        shot_path = artifact_path(stored_shot) if stored_shot else Path("")
         caption = (
             f"*CAJA NARANJA 2 — REVISIÓN PRE-ENVÍO #{item['id']}*\n"
             f"*Puesto:* {item['role_title']}\n"
@@ -159,7 +190,7 @@ class TelegramControlPlane:
         gaps = tailor_data.get("fit_analysis", {}).get("gaps", [])
         reasons_txt = "\n".join(f"  - {r}" for r in reasons[:3])
         gaps_txt = "\n".join(f"  - {g.get('requirement')}" for g in gaps) or "  Ninguno"
-        pdf_name = Path(item["pdf_path"]).name if item.get("pdf_path") else "N/A"
+        pdf_name = artifact_path(item["pdf_path"]).name if item.get("pdf_path") else "N/A"
         text = (
             f"*BORRADOR #{item['id']}* (Score: {item.get('scout_score')}/100)\n"
             f"*Puesto:* {item['role_title']}\n"
@@ -175,7 +206,7 @@ class TelegramControlPlane:
                 InlineKeyboardButton("Descartar", callback_data=f"discard:{item['id']}"),
             ]]
         )
-        bot = getattr(context_or_bot, "bot", context_or_bot)
+        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
         await bot.send_message(chat_id=chat_id, text=text, parse_mode=MARKDOWN, reply_markup=keyboard)
 
     async def send_text(self, text: str) -> None:
@@ -187,7 +218,7 @@ class TelegramControlPlane:
         await bot.send_message(chat_id=int(self.allowed_chat_id), text=text, parse_mode=MARKDOWN)
 
     def _bot(self) -> Any:
-        return getattr(self.application, "bot", None)
+        return _redacting(getattr(self.application, "bot", None))
 
     # -- callbacks ---------------------------------------------------------
     # action -> (new status, DB note, text appended to the card)
@@ -272,9 +303,43 @@ class TelegramControlPlane:
             return False
         await app.initialize()
         await app.start()
-        await app.updater.start_polling()
+        await self._start_polling_with_backoff(app)
         logger.info("Telegram bot polling started")
         return True
+
+    @staticmethod
+    def _is_conflict(exc: BaseException) -> bool:
+        try:
+            from telegram.error import Conflict
+        except ImportError:
+            return False
+        return isinstance(exc, Conflict)
+
+    async def _start_polling_with_backoff(self, app: Any, sleep: Optional[Callable[[float], Any]] = None) -> None:
+        """Start polling; on a Conflict (another instance polling) log and retry with backoff."""
+        sleep = sleep or asyncio.sleep
+        attempt = 0
+        while True:
+            try:
+                await app.updater.start_polling(error_callback=self._on_polling_error)
+                return
+            except Exception as exc:
+                if not self._is_conflict(exc):
+                    raise
+                delay = backoff_delay(attempt, base=2, cap=300)
+                logger.warning(
+                    "Telegram polling conflict (another instance is polling); retrying in %.0fs (attempt %d)",
+                    delay, attempt + 1,
+                )
+                attempt += 1
+                await sleep(delay)
+
+    def _on_polling_error(self, exc: BaseException) -> None:
+        """Updater error callback: log conflicts without crashing; PTB keeps retrying."""
+        if self._is_conflict(exc):
+            logger.warning("Telegram polling conflict: another instance is polling this bot token")
+        else:
+            logger.warning("Telegram polling error: %s", type(exc).__name__)
 
     async def stop(self) -> None:
         """Stop polling and shut down; each step is attempted even if one fails."""

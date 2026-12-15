@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, List, Optional
 
@@ -82,12 +83,21 @@ class TailorAgent(BaseAgent):
         max_pages = int(self._extra("max_pages", 2))
         veto_phrases = self.cv_master.get("veto_phrases", [])
 
-        pending = self.db.get_by_status("found", limit=max_drafts)
+        # Applications still awaiting enrichment (younger than the timeout) are held back.
+        pending = self.db.get_tailor_candidates(
+            limit=max_drafts,
+            timeout_hours=self.config.enrichment_timeout_hours,
+            now=datetime.now(timezone.utc),
+        )
         drafted_ids: List[int] = []
         logger.info("[Tailor] Procesando %d vacantes en estado 'found'...", len(pending))
 
         for job_row in pending:
             app_id = job_row["id"]
+            if job_row.get("enrichment_state") == "pending":
+                # Eligible while pending means the timeout elapsed: proceed without enrichment.
+                self.db.mark_enrichment_skipped(app_id)
+                logger.info("[Tailor] #%s sin enriquecer tras el timeout; enrichment_state='skipped'.", app_id)
             try:
                 tailored, violations = self._tailor_with_retry(job_row, veto_phrases, max_pages)
 

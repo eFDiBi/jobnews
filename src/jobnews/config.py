@@ -1,5 +1,6 @@
 """Load, validate, and expose AppConfig; define all path constants."""
 
+import os
 from pathlib import Path
 from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -9,17 +10,34 @@ from pydantic import BaseModel, ConfigDict, field_validator
 # ---------------------------------------------------------------------------
 BASE_DIR: Path = Path(__file__).resolve().parents[2]
 
+
+def _env_dir(name: str, default: Path) -> Path:
+    """Directory from environment variable ``name``; ``default`` when unset or blank."""
+    raw = os.environ.get(name, "").strip()
+    return Path(raw).expanduser() if raw else default
+
+
+# Optional overrides for cloud deployments. Unset -> repository-relative defaults.
+DATA_DIR: Path = _env_dir("JOBNEWS_DATA_DIR", BASE_DIR)  # DB and generated outputs
+SECRETS_DIR: Path = _env_dir("JOBNEWS_SECRETS_DIR", BASE_DIR)  # token.json, credentials.json
+
 # ---------------------------------------------------------------------------
 # Path constants
 # ---------------------------------------------------------------------------
-DB_PATH: Path = BASE_DIR / "tracker.db"
+DB_PATH: Path = DATA_DIR / "tracker.db"
 CONFIG_PATH: Path = BASE_DIR / "config.yaml"
 CV_MASTER_PATH: Path = BASE_DIR / "cv_master.json"
-GOOGLE_CREDS_PATH: Path = BASE_DIR / "credentials.json"
-GOOGLE_TOKEN_PATH: Path = BASE_DIR / "token.json"
+GOOGLE_CREDS_PATH: Path = SECRETS_DIR / "credentials.json"
+GOOGLE_TOKEN_PATH: Path = SECRETS_DIR / "token.json"
 BROWSER_PROFILE_DIR: Path = BASE_DIR / "playwright_profile"
-OUTPUT_DIR: Path = BASE_DIR / "output_applications"
+OUTPUT_DIR: Path = DATA_DIR / "output_applications"
 FONTS_DIR: Path = BASE_DIR / "fonts"
+
+
+def artifact_path(stored: str) -> Path:
+    """Resolve a DB-stored artifact path (possibly an absolute path from another
+    machine) to ``OUTPUT_DIR / <file name>``. ``OUTPUT_DIR`` is read at call time."""
+    return OUTPUT_DIR / Path(stored).name
 
 # ---------------------------------------------------------------------------
 # Misc constants
@@ -73,6 +91,28 @@ class AppConfig(BaseModel):
     # Optional daemon interval for the Apply agent (the `apply` agent entry's
     # `apply_interval_minutes` extra field takes precedence). None -> 15.
     apply_interval_minutes: Optional[int] = None
+    # Cloud/hybrid deployment options (all optional; defaults keep standalone unchanged).
+    role: Optional[Literal["standalone", "cloud", "worker"]] = None
+    enrichment_timeout_hours: float = 24
+    enrichment_interval_minutes: int = 15
+    enrichment_max_per_run: int = 10
+    backup_keep: int = 14
+    sync_url: Optional[str] = None
+    cost_ceiling_usd: float = 0
+
+    @field_validator("enrichment_timeout_hours", "cost_ceiling_usd")
+    @classmethod
+    def validate_non_negative(cls, v):
+        if v < 0:
+            raise ValueError(f"value {v} must be >= 0")
+        return v
+
+    @field_validator("enrichment_interval_minutes", "enrichment_max_per_run", "backup_keep")
+    @classmethod
+    def validate_positive_int(cls, v):
+        if v < 1:
+            raise ValueError(f"value {v} must be >= 1")
+        return v
 
     @field_validator("apply_interval_minutes")
     @classmethod

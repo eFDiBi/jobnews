@@ -18,6 +18,40 @@ class DatabaseError(RuntimeError):
     pass
 
 
+class _ClosingConnection(sqlite3.Connection):
+    """Connection whose ``with`` block also closes it.
+
+    Plain sqlite3 only commits/rolls back. In WAL mode a connection left open keeps
+    the WAL un-checkpointed, so the main DB file lags behind committed data.
+    """
+
+    def __exit__(self, exc_type, exc, tb):  # type: ignore[override]
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
+
+class StaleStatusError(RuntimeError):
+    """Raised by update_status when expected_status no longer matches the stored status."""
+
+    def __init__(self, app_id: int, expected: Optional[str], actual: Optional[str]) -> None:
+        super().__init__(f"app_id={app_id}: expected status {expected!r} but found {actual!r}")
+        self.app_id = app_id
+        self.expected = expected
+        self.actual = actual
+
+
+def tailor_eligible(state: Optional[str], since: datetime, now: datetime, timeout: timedelta) -> bool:
+    """Tailor may process an application unless it is awaiting enrichment within the timeout."""
+    return state != "pending" or (now - since) >= timeout
+
+
+def _parse_ts(value: str) -> datetime:
+    ts = datetime.fromisoformat(value)
+    return ts if ts.tzinfo is not None else ts.replace(tzinfo=timezone.utc)
+
+
 # Version 1: fields joined with an unescaped "|" (ambiguous). Version 2: JSON-encoded list.
 DEDUP_HASH_VERSION = 2
 
@@ -80,13 +114,16 @@ class TrackerDB:
         self._init_schema()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=5.0, factory=_ClosingConnection)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=5000")
         return conn
 
     def _init_schema(self) -> None:
         try:
             with self._connect() as conn:
+                # WAL is persistent in the DB file; lets readers and a writer coexist.
+                conn.execute("PRAGMA journal_mode=WAL")
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS applications (
@@ -154,6 +191,12 @@ class TrackerDB:
                     conn.execute("ALTER TABLE applications ADD COLUMN brand_color TEXT")
                 if "html_path" not in existing_cols:
                     conn.execute("ALTER TABLE applications ADD COLUMN html_path TEXT")
+                if "enrichment_state" not in existing_cols:
+                    conn.execute("ALTER TABLE applications ADD COLUMN enrichment_state TEXT")
+                if "enriched_at" not in existing_cols:
+                    conn.execute("ALTER TABLE applications ADD COLUMN enriched_at TEXT")
+                if "enrichment_json" not in existing_cols:
+                    conn.execute("ALTER TABLE applications ADD COLUMN enrichment_json TEXT")
                 conn.commit()
             self._migrate_dedup_hashes()
         except sqlite3.DatabaseError as exc:
@@ -317,6 +360,7 @@ class TrackerDB:
         raw_description: str,
         evaluation: ScoutEvaluation,
         brand_color: str = "",
+        enrichment_state: Optional[str] = None,
     ) -> Optional[int]:
         dedup_hash = self.compute_hash(company, role_title, url)
         if self.exists(dedup_hash):
@@ -324,6 +368,8 @@ class TrackerDB:
 
         now = datetime.now(timezone.utc).isoformat()
         status = evaluation.decision if evaluation.decision in {"found", "ignored"} else "ignored"
+        if status != "found":
+            enrichment_state = None  # only accepted jobs await enrichment
 
         with self._connect() as conn:
             cur = conn.execute(
@@ -331,8 +377,8 @@ class TrackerDB:
                 INSERT INTO applications (
                     dedup_hash, company, role_title, url, source, raw_description,
                     status, scout_score, scout_reasons_json, red_flags_json, brand_color, notes,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    created_at, updated_at, enrichment_state
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     dedup_hash,
@@ -349,6 +395,7 @@ class TrackerDB:
                     evaluation.job_key_extract,
                     now,
                     now,
+                    enrichment_state,
                 ),
             )
             conn.commit()
@@ -409,45 +456,128 @@ class TrackerDB:
             )
             conn.commit()
 
-    def update_status(self, app_id: int, new_status: str, note: str = "") -> bool:
+    def update_status(
+        self,
+        app_id: int,
+        new_status: str,
+        note: str = "",
+        expected_status: Optional[str] = None,
+    ) -> bool:
+        """Transition an application. Check and write happen in one write transaction.
+
+        If ``expected_status`` is given and differs from the stored status,
+        StaleStatusError is raised and nothing is changed.
+        """
         if new_status not in self.VALID_STATES:
             raise ValueError(f"Estado inválido: {new_status}")
 
-        row = self.get_by_id(app_id)
-        if row is not None:
-            current_status = row["status"]
-            allowed = TRANSITION_GRAPH.get(current_status, set())
-            if new_status not in allowed:
-                logger.warning(
-                    "Blocked state transition app_id=%s: %r → %r",
-                    app_id,
-                    current_status,
-                    new_status,
-                )
-                raise StateTransitionError(app_id, current_status, new_status)
+        conn = self._connect()
+        try:
+            conn.isolation_level = None  # explicit transaction control
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute("SELECT status FROM applications WHERE id = ?", (app_id,)).fetchone()
+                if row is None:
+                    if expected_status is not None:
+                        raise StaleStatusError(app_id, expected_status, None)
+                    conn.execute("ROLLBACK")
+                    return False
+                current_status = row["status"]
+                if expected_status is not None and current_status != expected_status:
+                    raise StaleStatusError(app_id, expected_status, current_status)
+                if new_status not in TRANSITION_GRAPH.get(current_status, set()):
+                    logger.warning(
+                        "Blocked state transition app_id=%s: %r → %r",
+                        app_id,
+                        current_status,
+                        new_status,
+                    )
+                    raise StateTransitionError(app_id, current_status, new_status)
 
-        now = datetime.now(timezone.utc).isoformat()
-        with self._connect() as conn:
-            cur = conn.execute(
-                """
-                UPDATE applications
-                SET status = ?,
-                    notes = CASE WHEN ? != '' THEN ? ELSE notes END,
-                    updated_at = ?
-                WHERE id = ?
-                """,
-                (new_status, note, note, now, app_id),
-            )
-            if cur.rowcount > 0 and row is not None:
+                now = datetime.now(timezone.utc).isoformat()
+                cur = conn.execute(
+                    """
+                    UPDATE applications
+                    SET status = ?,
+                        notes = CASE WHEN ? != '' THEN ? ELSE notes END,
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (new_status, note, note, now, app_id),
+                )
                 conn.execute(
                     """
                     INSERT INTO status_history (app_id, from_status, to_status, note, changed_at)
                     VALUES (?, ?, ?, ?, ?)
                     """,
-                    (app_id, row["status"], new_status, note or None, now),
+                    (app_id, current_status, new_status, note or None, now),
                 )
+                conn.execute("COMMIT")
+                return cur.rowcount > 0
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+        finally:
+            conn.close()
+
+    def get_pending_enrichment(self, limit: int) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "SELECT * FROM applications WHERE enrichment_state = 'pending' ORDER BY id ASC LIMIT ?",
+                (limit,),
+            )
+            return [dict(row) for row in cur.fetchall()]
+
+    def save_enrichment(self, app_id: int, data: Dict[str, Any], new_score: int, state: str = "done") -> None:
+        payload = dict(data)
+        payload["new_score"] = new_score
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE applications
+                SET enrichment_state = ?,
+                    enriched_at = ?,
+                    enrichment_json = ?,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (state, now, json.dumps(payload, ensure_ascii=False), now, app_id),
+            )
+            conn.commit()
+
+    def mark_enrichment_skipped(self, app_id: int) -> bool:
+        """Set enrichment_state='skipped' if it is still 'pending'. Returns True if changed."""
+        now = datetime.now(timezone.utc).isoformat()
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE applications SET enrichment_state = 'skipped', updated_at = ? "
+                "WHERE id = ? AND enrichment_state = 'pending'",
+                (now, app_id),
+            )
             conn.commit()
             return cur.rowcount > 0
+
+    def get_tailor_candidates(self, limit: int, timeout_hours: float, now: datetime) -> List[Dict[str, Any]]:
+        """`found` applications Tailor may process, best score first.
+
+        Applications with enrichment_state 'pending' younger than the timeout are held back.
+        """
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        timeout = timedelta(hours=timeout_hours)
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM applications WHERE status = 'found' ORDER BY scout_score DESC, id ASC"
+            ).fetchall()
+        result: List[Dict[str, Any]] = []
+        for row in rows:
+            if tailor_eligible(row["enrichment_state"], _parse_ts(row["created_at"]), now, timeout):
+                result.append(dict(row))
+                if len(result) >= limit:
+                    break
+        return result
 
     def get_transition_history(self, app_id: int) -> List[Dict[str, str]]:
         with self._connect() as conn:

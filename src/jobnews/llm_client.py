@@ -44,6 +44,10 @@ logger = logging.getLogger(__name__)
 class GeminiBrain:
     """Wrapper sobre google-genai con control de RPM, reintentos con fallback ante 429/503."""
 
+    # Health counters read by BaseAgent.run_safe (class defaults also cover the stub brain).
+    quota_errors = 0  # calls that ended in a quota (429) error after retries
+    ok_calls = 0  # calls that succeeded
+
     def __init__(self, config: AppConfig):
         self.api_key = os.environ.get("GEMINI_API_KEY", "").strip()
         self.fast_model = config.models.fast
@@ -84,11 +88,13 @@ class GeminiBrain:
 
             try:
                 self._last_call_ts = time.monotonic()
-                return self.client.models.generate_content(
+                response = self.client.models.generate_content(
                     model=active_model,
                     contents=contents,
                     config=config_obj,
                 )
+                self.ok_calls += 1
+                return response
             except Exception as exc:
                 err_str = str(exc)
                 is_rate_limit = "429" in err_str or "RESOURCE_EXHAUSTED" in err_str
@@ -113,6 +119,9 @@ class GeminiBrain:
                     )
                     time.sleep(wait_sec)
                     continue
+                if is_rate_limit:
+                    self.quota_errors += 1
+                    logger.error("[Gemini-Quota] Free-tier quota exhausted on '%s'; work skipped until the next run", active_model)
                 raise
 
     def parse_job_alert_email(self, email_data: Dict[str, str]) -> List[ExtractedJobPosting]:

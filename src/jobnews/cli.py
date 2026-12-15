@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from jobnews import backtest as backtest_module
+from jobnews import backup as backup_module
 from jobnews import browser as browser_module
 from jobnews import config as config_module
+from jobnews import health as health_module
 from jobnews.agents.apply import ApplyAgent
 from jobnews.agents.base import BaseAgent
 from jobnews.agents.inbox import InboxAgent
@@ -30,12 +32,16 @@ from jobnews.google_workspace import GoogleWorkspaceBridge
 from jobnews.llm_client import make_gemini_brain
 from jobnews.logging_setup import configure_logging
 from jobnews.models import ConfigurationError
-from jobnews.notifier import Notifier
+from jobnews.notifier import Notifier, make_loop_alert
+from jobnews.security import check_cloud_secret_perms
 from jobnews import telegram_bot
+from jobnews.roles import Role, agents_for_role, resolve_role, set_active_role
 
 logger = logging.getLogger(__name__)
 
-MODES = ("once", "daemon", "demo", "backtest", "login")
+MODES = ("once", "daemon", "demo", "backtest", "login", "worker", "backup", "restore")
+# Modes added by the cloud-hybrid deployment.
+CLOUD_MODES = ("worker", "backup", "restore")
 
 # Order in which agents run in `once` / `demo` modes (same as the legacy script;
 # the status report is printed last).
@@ -74,6 +80,7 @@ class App:
     agents: Dict[str, BaseAgent]
     dry_run: bool = False
     telegram: Optional[Any] = None
+    role: Role = Role.STANDALONE
     _cleanup: contextlib.ExitStack = field(default_factory=contextlib.ExitStack, repr=False)
 
     def close(self) -> None:
@@ -86,6 +93,10 @@ def build_parser() -> argparse.ArgumentParser:
         prog="jobnews", description="Automated job-search pipeline"
     )
     parser.add_argument("--mode", choices=MODES, default="demo", help="Execution mode.")
+    parser.add_argument(
+        "--role", choices=[r.value for r in Role], default=None,
+        help="Deployment role (overrides JOBNEWS_ROLE and config.yaml; default: standalone).",
+    )
     parser.add_argument(
         "--dry-run", action="store_true",
         help="Run agent logic without writing to DB, Gmail or filesystem.",
@@ -101,6 +112,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--simulate", action="store_true",
         help="Use the stub LLM brain instead of calling Gemini.",
+    )
+    parser.add_argument(
+        "--file", type=Path, default=None,
+        help="Backup file (.db.gz) to restore in --mode restore.",
     )
     parser.add_argument(
         "--max-emails", type=int, default=25,
@@ -155,6 +170,9 @@ class DryRunWorkspace(GoogleWorkspaceBridge):
             raise RuntimeError("DRY-RUN: no valid Google token; interactive auth skipped")
         return creds
 
+    def _persist_token(self, creds: Any) -> None:
+        """Dry-run never rewrites token.json."""
+
     def create_gmail_draft(
         self, to_email: str, subject: str, body_text: str, thread_id: str = ""
     ) -> str:
@@ -193,6 +211,7 @@ def build_app(
     injected_jobs: Optional[List[Dict[str, str]]] = None,
     dry_run: bool = False,
     notifier: Optional[Notifier] = None,
+    role: Role = Role.STANDALONE,
 ) -> App:
     """Construct every dependency and agent via constructor injection.
 
@@ -200,6 +219,8 @@ def build_app(
     non-persistent stand-ins; call ``App.close()`` to clean up.
     """
     config = load_config(Path(config_path))
+    # Browser launch sites consult the active role (the cloud role never opens the profile).
+    set_active_role(role)
     stack = contextlib.ExitStack()
     try:
         if dry_run:
@@ -211,24 +232,31 @@ def build_app(
             workspace: GoogleWorkspaceBridge = DryRunWorkspace(config.timezone)
         else:
             db = TrackerDB(config_module.DB_PATH)
-            workspace = GoogleWorkspaceBridge(config.timezone)
+            workspace = GoogleWorkspaceBridge(
+                config.timezone, state=db, interactive=role is not Role.CLOUD
+            )
         brain = make_gemini_brain(config, simulate=simulate)
         cv_master = load_cv_master()
     except BaseException:
         stack.close()
         raise
-    if dry_run:
-        notifier = None  # dry-run never sends anything
+    if dry_run or role is Role.WORKER:
+        notifier = None  # dry-run never sends; the worker has no Telegram bot
     agents: Dict[str, BaseAgent] = {
         "scout": ScoutAgent(db, brain, cv_master, config, workspace,
-                            injected_jobs=injected_jobs, notifier=notifier),
+                            injected_jobs=injected_jobs, notifier=notifier,
+                            enrich=role is not Role.CLOUD),
         "tailor": TailorAgent(db, brain, cv_master, config, notifier),
         "inbox": InboxAgent(db, brain, cv_master, config, workspace, notifier),
         "prep": PrepAgent(db, brain, cv_master, config, notifier),
         "apply": ApplyAgent(db, brain, cv_master, config, notifier),
         "status": StatusAgent(db, brain, cv_master, config, notifier),
     }
-    app = App(config, db, brain, workspace, cv_master, agents, dry_run=dry_run)
+    if role is Role.CLOUD:
+        # Apply drives the LinkedIn browser profile and runs only on the Local_Worker.
+        agents.pop("apply")
+        logger.info("Cloud role: Scout runs without web enrichment (deferred to the Local_Worker)")
+    app = App(config, db, brain, workspace, cv_master, agents, dry_run=dry_run, role=role)
     app._cleanup = stack
     return app
 
@@ -251,7 +279,10 @@ async def run_once(app: App, names: Optional[Sequence[str]] = None) -> Dict[str,
     which only govern the daemon schedule.
     """
     results: Dict[str, Any] = {}
-    for name in names if names is not None else AGENT_ORDER:
+    for name in names if names is not None else agents_for_role(getattr(app, "role", Role.STANDALONE), AGENT_ORDER):
+        if name not in app.agents:
+            logger.info("Agent %s is not available in role %s; skipped", name, getattr(app, "role", Role.STANDALONE).value)
+            continue
         logger.info("Running agent %s", name)
         results[name] = await app.agents[name].run_safe()
     return results
@@ -259,7 +290,7 @@ async def run_once(app: App, names: Optional[Sequence[str]] = None) -> Dict[str,
 
 async def run_demo(app: App) -> Dict[str, Any]:
     """Run the full pipeline once on seeded demo jobs, regardless of schedule."""
-    return await run_once(app, AGENT_ORDER)
+    return await run_once(app, agents_for_role(getattr(app, "role", Role.STANDALONE), AGENT_ORDER))
 
 
 DEFAULT_APPLY_INTERVAL_MINUTES = 15
@@ -369,7 +400,7 @@ def build_scheduler(app: App):
                 "Agent %s own times (%s) are ignored: it runs right after %s",
                 child, ",".join(own.times), parent,
             )
-    if apply_scheduled(config):
+    if apply_scheduled(config) and "apply" in app.agents:
         scheduler.add_job(
             make_job("apply"),
             "interval",
@@ -410,6 +441,8 @@ def log_schedule(
         elif name == "apply":
             if not apply_scheduled(config):
                 continue
+            if scheduler is not None and not any(j.name == "apply" for j in scheduler.get_jobs()):
+                continue  # cloud role: Apply is not registered
             msg = "Agent apply scheduled: every %d minutes" % apply_interval_minutes(config)
         else:
             if sched is None or not sched.enabled:
@@ -435,6 +468,9 @@ def setup_telegram(
     if app.dry_run:
         logger.info("DRY-RUN: Telegram bot disabled; no messages will be sent")
         return None
+    if getattr(app, "role", Role.STANDALONE) is Role.WORKER:
+        logger.info("Worker role: Telegram bot disabled")
+        return None
     env = os.environ if environ is None else environ
     token = env.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = env.get("TELEGRAM_CHAT_ID", "").strip()
@@ -451,23 +487,42 @@ def setup_telegram(
     )
     if notifier is not None:
         notifier.bind(plane)
+        workspace = getattr(app, "workspace", None)
+        if hasattr(workspace, "set_alert"):
+            workspace.set_alert(make_loop_alert(notifier))
     return plane
 
 
 async def run_daemon(app: App) -> None:
     scheduler = build_scheduler(app)
+    if getattr(app, "role", Role.STANDALONE) is Role.CLOUD and not app.dry_run:
+        backup_module.register_backup_job(scheduler, app)
+        health_module.register_health_job(scheduler, app)
     scheduler.start()
     log_schedule(app.config, logger, scheduler)
     plane = getattr(app, "telegram", None)
+    sync_api = None
+    if getattr(app, "role", None) is Role.CLOUD and not app.dry_run:
+        try:
+            from jobnews import sync_api as sync_api_module
+            sync_api = sync_api_module.start_sync_api(
+                app.db, getattr(app.agents.get("status"), "notifier", None)
+            )
+        except ImportError:
+            logger.error("Sync API disabled: install the 'cloud' extra (fastapi, uvicorn)")
     try:
         if plane is not None:
             try:
                 if not await plane.start():
                     logger.warning("Telegram bot could not be started; continuing without it")
+                elif getattr(app, "role", None) is Role.CLOUD:
+                    await plane.send_text(f"Cloud_Daemon started (role={app.role.value})")
             except Exception as exc:  # message may embed request URLs; log type only
                 logger.warning("Telegram bot failed to start (%s); continuing without it", type(exc).__name__)
         await asyncio.Event().wait()
     finally:
+        if sync_api is not None:
+            await sync_api.stop()
         if plane is not None:
             await plane.stop()
         scheduler.shutdown(wait=False)
@@ -602,18 +657,107 @@ async def run_backtest(
     return rows
 
 
+def _resolve_role_from_args(args: argparse.Namespace) -> Role:
+    """Role from --role, JOBNEWS_ROLE, config.yaml `role`, else standalone."""
+    flag = getattr(args, "role", None)
+    cfg_role: Optional[str] = None
+    if not flag and not os.environ.get("JOBNEWS_ROLE", "").strip():
+        try:
+            cfg_role = load_config(Path(args.config)).role
+        except ConfigurationError:
+            cfg_role = None  # build_app reports the invalid config
+    return resolve_role(flag, os.environ, cfg_role)
+
+
+def build_worker(
+    config_path: Path,
+    *,
+    simulate: bool = False,
+    dry_run: bool = False,
+    environ: Optional[Dict[str, str]] = None,
+) -> Any:
+    """Wire the Local_Worker: remote DB, file sync, ApplyAgent and EnrichmentAgent.
+
+    ``--dry-run`` uses the read-only remote clients, so no mutating request is ever sent.
+    """
+    from jobnews.enrichment import EnrichmentAgent
+    from jobnews.remote_db import (
+        FileSync, ReadOnlyFileSync, ReadOnlyRemoteTrackerDB, RemoteNotifier, RemoteTrackerDB,
+    )
+    from jobnews.worker import Worker
+
+    env = os.environ if environ is None else environ
+    config = load_config(Path(config_path))
+    token = env.get("SYNC_TOKEN", "").strip()
+    if not config.sync_url:
+        raise ConfigurationError(["worker mode requires sync_url in config.yaml"])
+    if not token:
+        raise ConfigurationError(["worker mode requires the SYNC_TOKEN environment variable"])
+    # The worker role allows the persistent browser (roles.browser_allowed).
+    set_active_role(Role.WORKER)
+    db_cls, sync_cls = (
+        (ReadOnlyRemoteTrackerDB, ReadOnlyFileSync) if dry_run else (RemoteTrackerDB, FileSync)
+    )
+    db = db_cls(config.sync_url, token)
+    file_sync = sync_cls(config.sync_url, token)
+    notifier = None if dry_run else RemoteNotifier(config.sync_url, token)
+    brain = make_gemini_brain(config, simulate=simulate)
+    cv_master = load_cv_master()
+    apply_agent = ApplyAgent(db, brain, cv_master, config, notifier, file_sync=file_sync)
+    enrichment_agent = EnrichmentAgent(db, brain, cv_master, config, notifier)
+    return Worker(
+        db, apply_agent, enrichment_agent,
+        enrichment_interval_minutes=config.enrichment_interval_minutes,
+        heartbeat=not dry_run,
+    )
+
+
+async def run_worker_mode(args: argparse.Namespace) -> int:
+    from jobnews import worker as worker_module
+
+    worker = build_worker(args.config, simulate=args.simulate, dry_run=args.dry_run)
+    try:
+        # A dry run does a single pass instead of looping forever.
+        await worker_module.run_loop(worker, max_ticks=1 if args.dry_run else None)
+    except worker_module.WorkerAlreadyRunningError as exc:
+        logger.error("%s", exc)
+        return 1
+    return 0
+
+
 async def _dispatch(args: argparse.Namespace) -> int:
     if args.mode == "login":
         # Browser only: no brain, DB or Gmail are built.
+        set_active_role(_resolve_role_from_args(args))
         return 0 if await browser_module.run_login_session() else 1
+    if args.mode == "backup":
+        try:
+            path = backup_module.run_backup(
+                config_module.DB_PATH, load_config(Path(args.config)).backup_keep
+            )
+        except (backup_module.BackupError, ConfigurationError) as exc:
+            logger.error("Backup failed: %s", exc)
+            return 1
+        print(f"Backup written: {path}")
+        return 0
+    if args.mode == "restore":
+        return backup_module.run_restore_cli(args.file, config_module.DB_PATH)
+    if args.mode == "worker":
+        return await run_worker_mode(args)
+    role = _resolve_role_from_args(args)
+    if role is Role.CLOUD:
+        check_cloud_secret_perms()
     injected = DEMO_JOBS if args.mode == "demo" else None
     # Dry-run builds redirect OUTPUT_DIR to a temp dir; keep the real one for the report.
     real_output_dir = config_module.OUTPUT_DIR
     # Backtest is read-only: dry-run wiring gives a throwaway DB copy and a
     # draft-less Gmail bridge, so tracker.db is never written.
     is_dry = args.dry_run or args.mode == "backtest"
+    # The worker role never builds the Telegram bot or its notifier.
     tg_notifier = (
-        telegram_bot.TelegramNotifier() if args.mode == "daemon" and not is_dry else None
+        telegram_bot.TelegramNotifier()
+        if args.mode == "daemon" and not is_dry and role is not Role.WORKER
+        else None
     )
     app = build_app(
         args.config,
@@ -621,6 +765,7 @@ async def _dispatch(args: argparse.Namespace) -> int:
         injected_jobs=injected,
         dry_run=is_dry,
         notifier=tg_notifier,
+        role=role,
     )
     try:
         if args.mode == "daemon":
@@ -694,7 +839,7 @@ def main(
 ) -> int:
     args = build_parser().parse_args(argv)
     if (
-        args.mode in ("once", "daemon")
+        args.mode in ("once", "daemon", "worker")
         and not args.simulate
         and not os.environ.get("GEMINI_API_KEY", "").strip()
     ):

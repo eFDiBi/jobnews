@@ -107,3 +107,38 @@ def test_persistent_veto_violation_needs_human(env):
     assert brain.calls == TailorAgent.MAX_ATTEMPTS
     assert db.get_by_id(app_id)["status"] == "needs_human"
     assert not list(out_dir.glob("*.html"))
+
+
+def _set_pending(db, app_id, age_hours):
+    from datetime import datetime, timedelta, timezone
+
+    created = (datetime.now(timezone.utc) - timedelta(hours=age_hours)).isoformat()
+    with db._connect() as conn:
+        conn.execute(
+            "UPDATE applications SET enrichment_state='pending', created_at=? WHERE id=?",
+            (created, app_id),
+        )
+        conn.commit()
+
+
+def test_young_pending_is_held_back(env):
+    db, config, cv_master, app_id, _ = env
+    _set_pending(db, app_id, age_hours=1)
+    brain = _VetoBrain(config, bad_calls=0)
+
+    assert _run(db, brain, cv_master, config) == []
+
+    row = db.get_by_id(app_id)
+    assert row["status"] == "found" and row["enrichment_state"] == "pending"
+    assert brain.calls == 0
+
+
+def test_timed_out_pending_is_processed_and_marked_skipped(env):
+    db, config, cv_master, app_id, _ = env
+    _set_pending(db, app_id, age_hours=config.enrichment_timeout_hours + 1)
+    brain = _VetoBrain(config, bad_calls=0)
+
+    assert _run(db, brain, cv_master, config) == [app_id]
+
+    row = db.get_by_id(app_id)
+    assert row["status"] == "drafted" and row["enrichment_state"] == "skipped"
