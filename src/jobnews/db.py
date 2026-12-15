@@ -77,7 +77,7 @@ TRANSITION_GRAPH: Dict[str, Set[str]] = {
     "discarded":       set(),
     "approved":        {"ready_to_submit", "needs_human"},
     "ready_to_submit": {"applied", "needs_human"},
-    "needs_human":     {"approved", "discarded"},
+    "needs_human":     {"discarded", "applied"},
     "applied":         {"replied", "closed_rejected", "needs_human"},
     "replied":         {"interview", "closed_rejected"},
     "interview":       {"prep_ready", "offer", "closed_rejected"},

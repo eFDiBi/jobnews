@@ -252,7 +252,7 @@ def test_postular_empty_text_and_photo_card(plane, db, tmp_path, monkeypatch):
     assert kinds[str(a)] == "message" and kinds[str(b)] == "photo"
     kw = plane.application.bot.sent[0][1]
     data = [x.callback_data for row in kw["reply_markup"].inline_keyboard for x in row]
-    assert data[0].startswith("submit_ok:") and data[1].startswith("hold:")
+    assert data[0].startswith("viewdocs:") and data[1].startswith("submit_ok:") and data[2].startswith("hold:")
 
 
 def test_entrevistas_command(plane, db):
@@ -270,8 +270,8 @@ def test_entrevistas_command(plane, db):
 def test_build_application_registers_handlers(plane):
     names = [getattr(h, "commands", None) for h in plane.application.handlers]
     flat = {c for n in names if n for c in n}
-    assert flat == {"status", "revisar", "postular", "entrevistas"}
-    assert len(plane.application.handlers) == 5
+    assert flat == {"status", "revisar", "postular", "manual", "entrevistas"}
+    assert len(plane.application.handlers) == 6
 
 
 # ---------------------------------------------------------------- notifier
@@ -279,10 +279,10 @@ def test_telegram_notifier_sends_and_agents_default_to_noop(plane, db):
     app_id = seed(db, "drafted")
     n = telegram_bot.TelegramNotifier(plane)
     run(n.draft_ready(db.get_by_id(app_id)))
-    run(n.apply_blocked({"id": 1, "company": "C", "notes": "boom"}))
+    run(n.apply_blocked({"id": 1, "company": "C", "role_title": "R", "notes": "boom"}))
     run(n.status_report("rep"))
     texts = [kw["text"] for _, kw in plane.application.bot.sent]
-    assert any("BORRADOR" in t for t in texts) and any("CIRCUIT" in t for t in texts) and "rep" in texts
+    assert any("BORRADOR" in t for t in texts) and any("POSTULACIÓN MANUAL" in t for t in texts) and "rep" in texts
     assert all(kw["chat_id"] == int(CHAT) for _, kw in plane.application.bot.sent)
     assert isinstance(TailorAgent(db, None, {}, None).notifier, NullNotifier)
 
@@ -884,3 +884,16 @@ def test_property_delivery_matrix(
             config.OUTPUT_DIR = saved_dir
             telegram_bot.TELEGRAM_MAX_UPLOAD_BYTES = saved_limit
             telegram_bot.ensure_cover_letter_pdf = saved_ensure
+
+
+def test_manual_apply_card_and_manual_ok(plane, db):
+    app_id = seed(db, "approved", "Manual")
+    db.update_status(app_id, "needs_human", "Apply: planificación de formulario agotó reintentos")
+    upd = cmd_update(int(CHAT))
+    run(plane.cmd_manual(upd, ctx(plane)))
+    kind, kw = plane.application.bot.sent[-1]
+    assert kind == "message" and f"POSTULACIÓN MANUAL #{app_id}" in kw["text"]
+    data = [b.callback_data for row in kw["reply_markup"].inline_keyboard for b in row]
+    assert data == [f"viewdocs:{app_id}", f"manual_ok:{app_id}", f"discard:{app_id}"]
+    assert db.update_status(app_id, "applied", "manual")
+    assert db.get_by_id(app_id)["status"] == "applied"

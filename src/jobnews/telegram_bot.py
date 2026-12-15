@@ -175,6 +175,16 @@ class TelegramControlPlane:
         for item in ready_items:
             await self.send_ready_to_submit_card(context, self._chat_id_of(update), item)
 
+    async def cmd_manual(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        items = self.db.get_by_status("needs_human", limit=10)
+        if not items:
+            await update.message.reply_text("No hay postulaciones en `needs_human` para hacer a mano.")
+            return
+        for item in items:
+            await self.send_manual_apply_card(context, self._chat_id_of(update), item)
+
     # -- cards -------------------------------------------------------------
     async def send_ready_to_submit_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -188,13 +198,21 @@ class TelegramControlPlane:
             f"*Empresa:* {item['company']}\n"
             f"*URL:* {item.get('url') or 'N/A'}\n"
             f"*Detalle:* {item.get('notes') or 'Formulario completado y pausado.'}\n\n"
-            f"Confirmá si autorizás registrar el envío final (`applied`) o si preferís revisarlo manualmente."
+            f"*Pasos para postular (el sistema NO envía por vos):*\n"
+            f"1. Tocá \"Ver CV y Carta\" para recibir los archivos.\n"
+            f"2. Abrí la URL de arriba.\n"
+            f"3. Adjuntá el CV y pegá o adjuntá la carta de presentación.\n"
+            f"4. Revisá la captura y enviá el formulario vos.\n"
+            f"5. Volvé acá y tocá \"OK Final\" para registrar `applied`."
         )
         keyboard = InlineKeyboardMarkup(
-            [[
-                InlineKeyboardButton("OK Final — Marcar Enviada (applied)", callback_data=f"submit_ok:{item['id']}"),
-                InlineKeyboardButton("Revisar Manual (needs_human)", callback_data=f"hold:{item['id']}"),
-            ]]
+            [
+                [InlineKeyboardButton("Ver CV y Carta", callback_data=encode_viewdocs(item["id"]))],
+                [
+                    InlineKeyboardButton("OK Final — Ya la envié (applied)", callback_data=f"submit_ok:{item['id']}"),
+                    InlineKeyboardButton("Revisar Manual (needs_human)", callback_data=f"hold:{item['id']}"),
+                ],
+            ]
         )
         if item.get("screenshot_path") and shot_path.is_file() and shot_path.suffix.lower() == ".png":
             with open(shot_path, "rb") as img:
@@ -206,6 +224,35 @@ class TelegramControlPlane:
             await bot.send_message(
                 chat_id=chat_id, text=caption, parse_mode=MARKDOWN, reply_markup=keyboard
             )
+
+    async def send_manual_apply_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
+        """Fallback when Apply could not run (LLM error, CAPTCHA, login...): apply by hand."""
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        text = (
+            f"*POSTULACIÓN MANUAL #{item['id']}*\n"
+            f"*Puesto:* {item.get('role_title')}\n"
+            f"*Empresa:* {item.get('company')}\n"
+            f"*URL:* {item.get('url') or 'N/A'}\n"
+            f"*Motivo:* {item.get('notes') or 'Apply no pudo continuar.'}\n\n"
+            f"*Pasos:*\n"
+            f"1. Tocá \"Ver CV y Carta\" para recibir los archivos.\n"
+            f"2. Abrí la URL y completá el formulario.\n"
+            f"3. Adjuntá el CV y la carta de presentación.\n"
+            f"4. Enviá la postulación vos.\n"
+            f"5. Volvé acá y tocá \"Ya la envié\"."
+        )
+        keyboard = InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton("Ver CV y Carta", callback_data=encode_viewdocs(item["id"]))],
+                [
+                    InlineKeyboardButton("Ya la envié (applied)", callback_data=f"manual_ok:{item['id']}"),
+                    InlineKeyboardButton("Descartar", callback_data=f"discard:{item['id']}"),
+                ],
+            ]
+        )
+        await bot.send_message(chat_id=chat_id, text=text, parse_mode=MARKDOWN, reply_markup=keyboard)
 
     async def send_draft_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -349,6 +396,10 @@ class TelegramControlPlane:
             "applied", "Envío final autorizado por humano vía Telegram (Caja Naranja 2).",
             "*CAJA NARANJA 2:* ENVÍO CONFIRMADO (`applied`).",
         ),
+        "manual_ok": (
+            "applied", "Postulación manual confirmada por humano vía Telegram.",
+            "*POSTULACIÓN MANUAL CONFIRMADA* (`applied`).",
+        ),
         "hold": (
             "needs_human", "Pausado por humano para revisión manual en navegador.",
             "*PAUSADO:* Marcado como `needs_human`.",
@@ -408,6 +459,7 @@ class TelegramControlPlane:
         app.add_handler(CommandHandler("status", self.cmd_status))
         app.add_handler(CommandHandler("revisar", self.cmd_revisar))
         app.add_handler(CommandHandler("postular", self.cmd_postular))
+        app.add_handler(CommandHandler("manual", self.cmd_manual))
         app.add_handler(CommandHandler("entrevistas", self.cmd_entrevistas))
         app.add_handler(CallbackQueryHandler(self.handle_callback))
         self.application = app
@@ -504,11 +556,7 @@ class TelegramNotifier(Notifier):
     async def apply_blocked(self, item: Dict[str, Any]) -> None:
         t = self._target()
         if t:
-            await t[1].send_message(
-                chat_id=t[2],
-                text=f"*APPLY CIRCUIT BREAKER #{item['id']} ({item['company']}):* {item.get('notes')}",
-                parse_mode=MARKDOWN,
-            )
+            await t[0].send_manual_apply_card(t[1], t[2], item)
 
     async def interview_prepped(self, item: Dict[str, Any]) -> None:
         t = self._target()

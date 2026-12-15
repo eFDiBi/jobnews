@@ -430,3 +430,9 @@ class TestDedupHashMigrationEdgeCases:
         conn.close()
         assert after == before
         assert _user_version(path) == 0
+
+
+def test_needs_human_cannot_return_to_approved():
+    """A blocked application must never be picked up again by Apply."""
+    from jobnews.db import TRANSITION_GRAPH
+    assert "approved" not in TRANSITION_GRAPH["needs_human"]
