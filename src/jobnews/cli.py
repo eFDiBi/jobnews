@@ -516,7 +516,7 @@ async def run_daemon(app: App) -> None:
                 if not await plane.start():
                     logger.warning("Telegram bot could not be started; continuing without it")
                 elif getattr(app, "role", None) is Role.CLOUD:
-                    await plane.send_text(f"Cloud_Daemon started (role={app.role.value})")
+                    await plane.send_text(f"Cloud daemon started (role={app.role.value})")
             except Exception as exc:  # message may embed request URLs; log type only
                 logger.warning("Telegram bot failed to start (%s); continuing without it", type(exc).__name__)
         await asyncio.Event().wait()
