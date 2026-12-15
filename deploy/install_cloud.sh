@@ -18,14 +18,34 @@ fi
 echo "==> Installing apt packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y software-properties-common curl git ca-certificates rsync \
-  libpango-1.0-0 libpangoft2-1.0-0 rclone
-if ! apt-cache show python3.12 >/dev/null 2>&1; then
-  add-apt-repository -y ppa:deadsnakes/ppa || true
-  apt-get update
-fi
-apt-get install -y python3.12 python3.12-venv
+apt-get install -y curl git ca-certificates rsync libpango-1.0-0 libpangoft2-1.0-0 rclone
 
+# Need Python >= 3.12. Debian 13 ships 3.13, Ubuntu 24.04 ships 3.12,
+# Ubuntu 22.04 needs the deadsnakes PPA for 3.12.
+PYTHON_BIN=""
+for cand in python3.13 python3.12; do
+  if command -v "$cand" >/dev/null 2>&1; then PYTHON_BIN="$cand"; break; fi
+done
+if [[ -z "$PYTHON_BIN" ]]; then
+  if apt-cache show python3.12 >/dev/null 2>&1; then
+    apt-get install -y python3.12 python3.12-venv
+    PYTHON_BIN="python3.12"
+  elif apt-cache show python3 2>/dev/null | grep -q '^Version: 3\.\(1[2-9]\|[2-9][0-9]\)'; then
+    apt-get install -y python3 python3-venv
+    PYTHON_BIN="python3"
+  elif . /etc/os-release && [[ "${ID:-}" == "ubuntu" ]]; then
+    apt-get install -y software-properties-common
+    add-apt-repository -y ppa:deadsnakes/ppa
+    apt-get update
+    apt-get install -y python3.12 python3.12-venv
+    PYTHON_BIN="python3.12"
+  else
+    echo "Python >= 3.12 is not available on this OS." >&2
+    exit 1
+  fi
+fi
+# Make sure the venv module is present for whichever interpreter was found.
+apt-get install -y "${PYTHON_BIN}-venv" 2>/dev/null || apt-get install -y python3-venv
 if ! command -v tailscale >/dev/null 2>&1; then
   echo "==> Installing Tailscale"
   curl -fsSL https://tailscale.com/install.sh | sh
@@ -60,7 +80,7 @@ if [[ "$MEM_KB" -le 1572864 ]] && ! swapon --show | grep -q .; then
 fi
 
 echo "==> Creating virtualenv and installing dependencies"
-sudo -u "$APP_USER" python3.12 -m venv "$APP_DIR/.venv"
+sudo -u "$APP_USER" "$PYTHON_BIN" -m venv "$APP_DIR/.venv"
 sudo -u "$APP_USER" "$APP_DIR/.venv/bin/pip" install --upgrade pip
 (cd "$APP_DIR" && sudo -u "$APP_USER" "$APP_DIR/.venv/bin/pip" install -e ".[cloud]")
 
