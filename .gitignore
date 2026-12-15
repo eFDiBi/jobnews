@@ -12,6 +12,14 @@ playwright_profile/
 daemon.log*
 job_agents_phase2.py.bak
 
+# --- jobnews: cloud deployment secrets ---
+deploy/*.env
+deploy/*.env.*
+!deploy/*.env.example
+deploy/secrets/
+*.pem
+*.key
+
 
 # --- macOS ---
 .DS_Store

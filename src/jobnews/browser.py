@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from jobnews import config as config_module
+from jobnews import roles
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,9 @@ async def run_login_session(profile_dir: Optional[Path] = None) -> bool:
     Playwright is unavailable.
     """
     profile = Path(profile_dir) if profile_dir is not None else config_module.BROWSER_PROFILE_DIR
+    if not roles.browser_allowed():
+        logger.error("Login mode is not available in the cloud role; run it on the Mac (worker/standalone).")
+        return False
     try:
         async_playwright = load_async_playwright()
     except RuntimeError as exc:

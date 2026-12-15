@@ -21,9 +21,14 @@ dependencies = [
     "playwright>=1.66.0",
     "python-json-logger>=4.2.0",
     "python-telegram-bot>=22.8",
+    "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
+cloud = [
+    "fastapi",
+    "uvicorn",
+]
 dev = [
     "pytest",
     "pytest-cov",

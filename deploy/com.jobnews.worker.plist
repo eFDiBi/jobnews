@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Copy to ~/Library/LaunchAgents/, replace /Users/YOURUSER and set SYNC_TOKEN, then:
+     launchctl load ~/Library/LaunchAgents/com.jobnews.worker.plist -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.jobnews.worker</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/YOURUSER/Documents/repos/jobnews/.venv/bin/python</string>
+        <string>-m</string>
+        <string>jobnews</string>
+        <string>--mode</string>
+        <string>worker</string>
+        <string>--role</string>
+        <string>worker</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/YOURUSER/Documents/repos/jobnews</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>SYNC_TOKEN</key>
+        <string>change-me-long-random-string</string>
+        <key>GEMINI_API_KEY</key>
+        <string></string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/tmp/jobnews-worker.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/jobnews-worker.log</string>
+</dict>
+</plist>

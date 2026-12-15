@@ -14,6 +14,7 @@ from jobnews.notifier import Notifier
 from jobnews.db import TrackerDB
 from jobnews.google_workspace import GoogleWorkspaceBridge
 from jobnews.llm_client import GeminiBrain
+from jobnews import roles
 from jobnews.models import ScoutEvaluation
 
 logger = logging.getLogger(__name__)
@@ -181,6 +182,9 @@ async def enrich_jobs_with_playwright(
     Returns the same list with enriched fields added in-place; falls back to the
     original list if Playwright is unavailable.
     """
+    if not roles.browser_allowed():
+        logger.info("[Enricher-Web] Rol cloud: enriquecimiento web diferido al Local_Worker.")
+        return jobs
     if not PLAYWRIGHT_AVAILABLE or not jobs:
         return jobs
 
@@ -469,10 +473,14 @@ class ScoutAgent(BaseAgent):
         workspace: GoogleWorkspaceBridge,
         injected_jobs: Optional[List[Dict[str, str]]] = None,
         notifier: Optional[Notifier] = None,
+        enrich: bool = True,
     ) -> None:
         super().__init__(db=db, brain=brain, cv_master=cv_master, config=config, notifier=notifier)
         self.workspace = workspace
         self.injected_jobs = injected_jobs
+        # enrich=False (cloud role): never open the browser; accepted jobs are stored
+        # with enrichment_state='pending' for the Local_Worker.
+        self.enrich = enrich
 
     async def run(self) -> List[int]:
         """Execute the full scout pipeline and return IDs of "found" applications."""
@@ -578,6 +586,7 @@ class ScoutAgent(BaseAgent):
         batch_size = 15
         total_batches = (len(new_candidates) + batch_size - 1) // batch_size
         preselected_for_web: List[Dict[str, str]] = []
+        preselected_evals: List[ScoutEvaluation] = []
         discarded_fast: List[tuple[Dict[str, str], ScoutEvaluation]] = []
 
         for i in range(0, len(new_candidates), batch_size):
@@ -595,6 +604,7 @@ class ScoutAgent(BaseAgent):
                         and "ejemplo-jobs.latam" not in url
                     ):
                         preselected_for_web.append(job)
+                        preselected_evals.append(evaluation)
                     else:
                         discarded_fast.append((job, evaluation))
                 logger.info(
@@ -608,6 +618,7 @@ class ScoutAgent(BaseAgent):
                 )
 
         found_ids: List[int] = []
+        defer = not self.enrich
 
         # Persist fast-discarded jobs (below pre-filter or no URL)
         for job, evaluation in discarded_fast:
@@ -620,9 +631,34 @@ class ScoutAgent(BaseAgent):
                 raw_description=job["raw_description"],
                 evaluation=evaluation,
                 brand_color=job.get("brand_color", ""),
+                enrichment_state="pending" if defer and evaluation.decision == "found" else None,
             )
             if row_id and evaluation.decision == "found":
                 found_ids.append(row_id)
+
+        if defer and preselected_for_web:
+            # Cloud role: keep the pre-filter score, no browser; the Local_Worker
+            # enriches and rescores later (and discards below min_score).
+            logger.info(
+                "[Scout] Enriquecimiento web diferido al Local_Worker para %d vacante(s); "
+                "se guardan con enrichment_state='pending'.",
+                len(preselected_for_web),
+            )
+            for job, evaluation in zip(preselected_for_web, preselected_evals):
+                evaluation.decision = "found"
+                row_id = self.db.insert_scouted_job(
+                    company=job["company"],
+                    role_title=job["role_title"],
+                    url=job.get("url", ""),
+                    source=job.get("source", "manual"),
+                    raw_description=job["raw_description"],
+                    evaluation=evaluation,
+                    brand_color=job.get("brand_color", ""),
+                    enrichment_state="pending",
+                )
+                if row_id:
+                    found_ids.append(row_id)
+            return found_ids
 
         # Enrich with Playwright, then do a final full-score evaluation
         if preselected_for_web:

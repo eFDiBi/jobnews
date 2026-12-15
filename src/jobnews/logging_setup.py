@@ -4,6 +4,8 @@ import logging
 from logging.handlers import RotatingFileHandler
 from pythonjsonlogger.json import JsonFormatter
 
+from jobnews.security import SecretRedactingFilter
+
 _QUIET_LOGGERS = ("httpx", "httpcore", "telegram")
 
 
@@ -26,6 +28,7 @@ def configure_logging(mode: str, file_logging: bool = True) -> None:
 
     stream_handler = logging.StreamHandler()
     stream_handler.setFormatter(formatter)
+    stream_handler.addFilter(SecretRedactingFilter())
     root.addHandler(stream_handler)
 
     if not file_logging:
@@ -36,4 +39,5 @@ def configure_logging(mode: str, file_logging: bool = True) -> None:
         backupCount=3,
     )
     file_handler.setFormatter(formatter)
+    file_handler.addFilter(SecretRedactingFilter())
     root.addHandler(file_handler)

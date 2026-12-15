@@ -1,0 +1,394 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add roles and configuration options": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687272
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337693053
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338228019
+      }
+    ],
+    "1.2 Extend `TrackerDB` for enrichment and concurrency safety": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687309
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337695336
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338228470
+      }
+    ],
+    "2.1 Wire the cloud role into agents and scheduler": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687335
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338234684
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338481856
+      }
+    ],
+    "2.4 Make Tailor honor the enrichment gate": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687367
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338495157
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338709521
+      }
+    ],
+    "3. Checkpoint - ensure all tests pass": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687425
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338860182
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338947071
+      }
+    ],
+    "4.1 Implement `sync_api.py`": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687455
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338237554
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338482620
+      }
+    ],
+    "4.2 Add the artifact path resolver": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687484
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338718033
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338854619
+      }
+    ],
+    "5.1 Implement the remote client": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687516
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338720241
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338853946
+      }
+    ],
+    "5.3 Implement `EnrichmentAgent`": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687582
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338862963
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338947834
+      }
+    ],
+    "5.6 Adapt `ApplyAgent` for the worker": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687610
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338865122
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338948554
+      }
+    ],
+    "5.9 Implement the worker loop": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687641
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338953835
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339055234
+      }
+    ],
+    "6. Checkpoint - ensure all tests pass": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687668
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339059419
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339119955
+      }
+    ],
+    "7.1 Implement secret handling": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687721
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338240253
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338483434
+      }
+    ],
+    "7.3 Harden Telegram polling": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687768
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338496936
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338710335
+      }
+    ],
+    "7.6 Implement health and quota tracking": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687800
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338499316
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338710954
+      }
+    ],
+    "8.1 Implement `backup.py`": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687828
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338242373
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338484198
+      }
+    ],
+    "9.1 Create the `deploy/` directory": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687864
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339062216
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339119216
+      }
+    ],
+    "9.2 Write `GUIA_NUBE_HIBRIDA.md` in Spanish": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687933
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339125315
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339293521
+      }
+    ],
+    "9.3 Update packaging and ignore rules": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687960
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338244088
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338484781
+      }
+    ],
+    "10. Final checkpoint - regression and acceptance": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797337687989
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339298914
+      },
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339337140
+      }
+    ],
+    "1. Foundations: roles, configuration and database": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338228545
+      }
+    ],
+    "8. Backup and restore": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338484268
+      }
+    ],
+    "2. Cloud role behavior": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338709585
+      }
+    ],
+    "7. Security, Telegram and health": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338710985
+      }
+    ],
+    "4. Sync API": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797338854674
+      }
+    ],
+    "5. Local_Worker": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339055313
+      }
+    ],
+    "9. Deployment artifacts and documentation": [
+      {
+        "executionId": "af510592-edcd-4e8f-84d4-1075e5c10ad5",
+        "chatSessionId": "sess_304c90e8-d8ce-4314-b480-9d6a99ae4f1c",
+        "timestamp": 1797339293609
+      }
+    ]
+  }
+}

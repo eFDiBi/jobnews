@@ -5,8 +5,9 @@ Agents default to ``NullNotifier`` so they stay silent unless a real notifier
 """
 from __future__ import annotations
 
+import asyncio
 import logging
-from typing import Any, Dict
+from typing import Any, Callable, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,29 @@ class Notifier:
 
     async def status_report(self, text: str) -> None:
         """Periodic funnel report."""
+
+
+def make_loop_alert(notifier: Notifier) -> Optional[Callable[[str], None]]:
+    """Sync ``alert(text)`` that posts ``notifier.status_report`` on the current event loop.
+
+    Safe to call from worker threads. Returns None when no loop is running.
+    """
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+
+    def alert(text: str) -> None:
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop:
+            loop.create_task(notifier.status_report(text))
+        else:
+            asyncio.run_coroutine_threadsafe(notifier.status_report(text), loop)
+
+    return alert
 
 
 class NullNotifier(Notifier):

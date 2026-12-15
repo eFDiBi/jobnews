@@ -1,0 +1,19 @@
+[Unit]
+Description=jobnews Cloud_Daemon
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jobnews
+Group=jobnews
+WorkingDirectory=/opt/jobnews
+EnvironmentFile=/etc/jobnews/jobnews.env
+ExecStart=/opt/jobnews/.venv/bin/python -m jobnews --mode daemon --role cloud
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

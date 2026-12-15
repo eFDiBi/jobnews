@@ -35,7 +35,7 @@ class FakeUpdater:
     def __init__(self, calls):
         self.calls = calls
 
-    async def start_polling(self):
+    async def start_polling(self, **kwargs):
         self.calls.append("polling")
 
     async def stop(self):
@@ -234,7 +234,9 @@ def test_revisar_empty_and_with_drafts(plane, db):
     assert data == [f"approve:{app_id}", f"discard:{app_id}"]
 
 
-def test_postular_empty_text_and_photo_card(plane, db, tmp_path):
+def test_postular_empty_text_and_photo_card(plane, db, tmp_path, monkeypatch):
+    from jobnews import config
+    monkeypatch.setattr(config, "OUTPUT_DIR", tmp_path)
     upd = cmd_update(int(CHAT))
     run(plane.cmd_postular(upd, ctx(plane)))
     assert "No hay formularios" in upd.message.replies[0]
