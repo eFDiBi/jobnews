@@ -284,8 +284,10 @@ Si Google revoca el acceso (el daemon avisa por Telegram: *re-autorizá*):
 
 Mientras el token es válido, el daemon lo renueva solo y guarda la versión nueva en `/etc/jobnews/token.json`.
 
-### Rotar secretos
-Editá `/etc/jobnews/jobnews.env` (procedimiento de rotación en `GUIA_PUESTA_EN_MARCHA.md`) y corré `sudo systemctl restart jobnews-daemon`.
+### Rotar secretos (solo cuando hace falta)
+**No es parte de una actualización:** `update_cloud.sh` no toca `/etc/jobnews/jobnews.env`. Rotá un secreto solo si se expuso (lo pegaste en un chat, una captura, un log o un commit), si perdiste un dispositivo o el acceso a la VM, si el proveedor invalida la clave, o al cerrar la nube (Parte 9).
+
+Para rotar: generá el valor nuevo en el proveedor (por ejemplo `GEMINI_API_KEY` en AI Studio, `TELEGRAM_BOT_TOKEN` con `@BotFather`; para `SYNC_TOKEN`, un token nuevo igual que en la Parte 1, el mismo en la VM y en la Mac). Editá `/etc/jobnews/jobnews.env` en la VM (y el plist del worker en la Mac si cambia `SYNC_TOKEN` o `GEMINI_API_KEY`), revocá el valor viejo y corré `sudo systemctl restart jobnews-daemon`. El procedimiento detallado está en `GUIA_PUESTA_EN_MARCHA.md`.
 
 ---
 
