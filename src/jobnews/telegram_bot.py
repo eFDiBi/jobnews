@@ -7,8 +7,10 @@ Every status change goes through ``TrackerDB.update_status`` (TRANSITION_GRAPH).
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
@@ -16,6 +18,7 @@ from jobnews import health
 from jobnews.backoff import backoff_delay
 from jobnews.agents.status import build_status_report
 from jobnews.config import artifact_path
+from jobnews.cover_letter import ensure_cover_letter_pdf
 from jobnews.models import StateTransitionError
 from jobnews.notifier import Notifier
 from jobnews.security import redact_secrets
@@ -23,6 +26,23 @@ from jobnews.security import redact_secrets
 logger = logging.getLogger(__name__)
 
 MARKDOWN = "Markdown"
+
+TELEGRAM_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+_CALLBACK_RE = re.compile(r"([A-Za-z_]+):([0-9]+)", re.ASCII)
+
+
+def encode_viewdocs(app_id: int) -> str:
+    """Callback data for the "Ver CV y Carta" button."""
+    return f"viewdocs:{app_id}"
+
+
+def parse_callback(data: str) -> tuple[str, int]:
+    """Split ``<action>:<integer>`` callback data; raise ValueError otherwise."""
+    match = _CALLBACK_RE.fullmatch(data) if isinstance(data, str) else None
+    if match is None:
+        raise ValueError("malformed callback data")
+    return match.group(1), int(match.group(2))
 
 
 def telegram_available() -> bool:
@@ -59,6 +79,11 @@ class _RedactingBot:
         if isinstance(kwargs.get("caption"), str):
             kwargs["caption"] = redact_secrets(kwargs["caption"])
         return await self._bot.send_photo(*args, **kwargs)
+
+    async def send_document(self, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(kwargs.get("caption"), str):
+            kwargs["caption"] = redact_secrets(kwargs["caption"])
+        return await self._bot.send_document(*args, **kwargs)
 
 
 def _redacting(bot: Any) -> Any:
@@ -201,10 +226,15 @@ class TelegramControlPlane:
             f"Archivo generado: `{pdf_name}`"
         )
         keyboard = InlineKeyboardMarkup(
-            [[
-                InlineKeyboardButton("Aprobar CV (-> approved)", callback_data=f"approve:{item['id']}"),
-                InlineKeyboardButton("Descartar", callback_data=f"discard:{item['id']}"),
-            ]]
+            [
+                [
+                    InlineKeyboardButton("Aprobar CV (-> approved)", callback_data=f"approve:{item['id']}"),
+                    InlineKeyboardButton("Descartar", callback_data=f"discard:{item['id']}"),
+                ],
+                [
+                    InlineKeyboardButton("Ver CV y Carta", callback_data=encode_viewdocs(item["id"])),
+                ],
+            ]
         )
         bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
         await bot.send_message(chat_id=chat_id, text=text, parse_mode=MARKDOWN, reply_markup=keyboard)
@@ -219,6 +249,90 @@ class TelegramControlPlane:
 
     def _bot(self) -> Any:
         return _redacting(getattr(self.application, "bot", None))
+
+    # -- documents on demand ----------------------------------------------
+    async def _reply(self, bot: Any, chat_id: Any, text: str) -> None:
+        """Plain-text message through the (redacting) bot."""
+        try:
+            await bot.send_message(chat_id=chat_id, text=text)
+        except Exception as exc:
+            logger.warning("No se pudo enviar el aviso: %s", type(exc).__name__)
+
+    async def send_documents(self, context_or_bot: Any, chat_id: Any, app_id: int) -> None:
+        """Send the tailored CV, then the cover letter, for one application."""
+        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        item = self.db.get_by_id(app_id)
+        if not item:
+            await self._reply(bot, chat_id, f"No encontré la postulación #{app_id}.")
+            return
+        for step in (self._send_cv, self._send_cover_letter):
+            try:
+                await step(bot, chat_id, item)
+            except Exception as exc:
+                logger.warning("Fallo enviando documentos #%s: %s", app_id, type(exc).__name__)
+                await self._reply(bot, chat_id, "No pude enviar uno de los archivos.")
+
+    @staticmethod
+    def _caption(kind: str, item: Dict[str, Any], note: str = "") -> str:
+        text = f"{kind} #{item.get('id')} - {item.get('role_title')} - {item.get('company')}"
+        return f"{text}\n{note}" if note else text
+
+    async def _send_cv(self, bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
+        app_id = item.get("id")
+        stored = item.get("pdf_path")
+        path = artifact_path(stored) if stored else None
+        if path is None or not path.is_file():
+            await self._reply(
+                bot, chat_id,
+                f"El archivo del CV #{app_id} no está disponible (puede que aún no se haya subido).",
+            )
+            return
+        if path.stat().st_size > TELEGRAM_MAX_UPLOAD_BYTES:
+            await self._reply(bot, chat_id, f"El CV #{app_id} es demasiado grande para enviarlo.")
+            return
+        note = "" if path.suffix.lower() == ".pdf" else "PDF no disponible: se envía la versión HTML."
+        try:
+            with open(path, "rb") as fh:
+                await bot.send_document(
+                    chat_id=chat_id, document=fh, filename=path.name,
+                    caption=self._caption("CV", item, note),
+                )
+        except Exception as exc:
+            logger.warning("Fallo al subir el CV #%s: %s", app_id, type(exc).__name__)
+            await self._reply(bot, chat_id, f"No pude enviar el CV #{app_id}.")
+
+    async def _send_cover_letter(self, bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
+        app_id = item.get("id")
+        try:
+            data = json.loads(item.get("tailor_json") or "{}")
+            text = data.get("cover_letter") if isinstance(data, dict) else None
+        except (ValueError, TypeError):
+            text = None
+        if not isinstance(text, str) or not text.strip():
+            await self._reply(bot, chat_id, f"No hay carta de presentación disponible para #{app_id}.")
+            return
+        caption = self._caption("Carta de presentación", item)
+        path = ensure_cover_letter_pdf(
+            app_id, item.get("company") or "", item.get("role_title") or "", text
+        )
+        try:
+            if path is not None:
+                if path.stat().st_size > TELEGRAM_MAX_UPLOAD_BYTES:
+                    await self._reply(bot, chat_id, f"La carta #{app_id} es demasiado grande para enviarla.")
+                    return
+                with open(path, "rb") as fh:
+                    await bot.send_document(
+                        chat_id=chat_id, document=fh, filename=path.name, caption=caption,
+                    )
+            else:
+                buf = io.BytesIO(text.encode("utf-8"))
+                buf.name = f"Carta_{app_id}.txt"
+                await bot.send_document(
+                    chat_id=chat_id, document=buf, filename=buf.name, caption=caption,
+                )
+        except Exception as exc:
+            logger.warning("Fallo al subir la carta #%s: %s", app_id, type(exc).__name__)
+            await self._reply(bot, chat_id, f"No pude enviar la carta #{app_id}.")
 
     # -- callbacks ---------------------------------------------------------
     # action -> (new status, DB note, text appended to the card)
@@ -250,11 +364,14 @@ class TelegramControlPlane:
             return
         await query.answer()
         try:
-            action, raw_id = str(query.data).split(":", 1)
-            app_id = int(raw_id)
-            new_status, note, suffix = self._ACTIONS[action]
+            action, app_id = parse_callback(query.data)
+            if action != "viewdocs":
+                new_status, note, suffix = self._ACTIONS[action]
         except (ValueError, KeyError):
             logger.warning("Ignoring malformed callback data")
+            return
+        if action == "viewdocs":
+            await self.send_documents(context, chat_id, app_id)
             return
 
         try:

@@ -231,7 +231,7 @@ def test_revisar_empty_and_with_drafts(plane, db):
     kind, kw = plane.application.bot.sent[0]
     assert kind == "message" and f"BORRADOR #{app_id}" in kw["text"]
     data = [b.callback_data for row in kw["reply_markup"].inline_keyboard for b in row]
-    assert data == [f"approve:{app_id}", f"discard:{app_id}"]
+    assert data == [f"approve:{app_id}", f"discard:{app_id}", f"viewdocs:{app_id}"]
 
 
 def test_postular_empty_text_and_photo_card(plane, db, tmp_path, monkeypatch):
@@ -465,3 +465,422 @@ def test_configure_logging_silences_httpx_token(capsys):
     finally:
         for n, lvl in saved.items():
             logging.getLogger(n).setLevel(lvl)
+
+
+# ---------------------------------------------------------------- Property 2: callback round trip
+import re as _re_p2  # noqa: E402
+
+from hypothesis import given, settings, strategies as _st_p2  # noqa: E402
+
+_P2_VALID = _re_p2.compile(r"[A-Za-z_]+:[0-9]+", _re_p2.ASCII)
+
+
+# Feature: telegram-pdf-on-demand, Property 2: callback data round trip
+# **Validates: Requirements 1.3, 4.6**
+@settings(max_examples=200)
+@given(app_id=_st_p2.integers(min_value=0, max_value=10**12))
+def test_property_viewdocs_callback_round_trip(app_id):
+    data = telegram_bot.encode_viewdocs(app_id)
+    assert telegram_bot.parse_callback(data) == ("viewdocs", app_id)
+    assert len(data.encode("utf-8")) <= 64  # Telegram callback_data limit
+
+
+# Feature: telegram-pdf-on-demand, Property 2: callback data round trip
+# **Validates: Requirements 1.3, 4.6**
+@settings(max_examples=200)
+@given(data=_st_p2.one_of(
+    _st_p2.text(max_size=40),
+    _st_p2.from_regex(r"[a-z_]{0,8}:?[0-9a-z\-\. ]{0,8}\n?", fullmatch=True),
+).filter(lambda s: _P2_VALID.fullmatch(s) is None))
+def test_property_malformed_callback_raises_value_error(data):
+    with pytest.raises(ValueError):
+        telegram_bot.parse_callback(data)
+
+
+# ---------------------------------------------------------------- Property 1: draft card keyboard
+from hypothesis import given, settings, strategies as _st_p1  # noqa: E402
+
+
+@settings(max_examples=100, deadline=None)
+@given(
+    app_id=_st_p1.integers(min_value=0, max_value=10**9),
+    role=_st_p1.text(min_size=1, max_size=40),
+    company=_st_p1.text(min_size=1, max_size=40),
+    score=_st_p1.one_of(_st_p1.none(), _st_p1.integers(0, 100)),
+)
+def test_property_draft_card_keyboard(app_id, role, company, score):
+    """Feature: telegram-pdf-on-demand, Property 1: Draft card keyboard.
+
+    **Validates: Requirements 1.1, 1.2, 1.3**
+    """
+    plane = telegram_bot.TelegramControlPlane(
+        None, None, {}, None, TOKEN, CHAT, application_factory=lambda token: FakeApplication()
+    )
+    bot = FakeBot()
+    item = {
+        "id": app_id, "role_title": role, "company": company, "scout_score": score,
+        "url": None, "pdf_path": None, "scout_reasons_json": "[]", "tailor_json": "{}",
+    }
+    run(plane.send_draft_card(bot, int(CHAT), item))
+    kind, kw = bot.sent[0]
+    buttons = [b for row in kw["reply_markup"].inline_keyboard for b in row]
+    data = [b.callback_data for b in buttons]
+    assert f"approve:{app_id}" in data  # 1.2
+    assert f"discard:{app_id}" in data  # 1.2
+    assert f"viewdocs:{app_id}" in data  # 1.1, 1.3
+    assert len(data) == 3
+    view = next(b for b in buttons if b.callback_data == f"viewdocs:{app_id}")
+    assert view.text == "Ver CV y Carta"
+
+# ---------------------------------------------------------------- Property 6: authorization
+from hypothesis import given, settings, strategies as _st_p6  # noqa: E402
+
+
+class _SpyDB:
+    """Records any access; the unauthorized path must never touch the database."""
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        self.calls.append(name)
+        raise AssertionError(f"unexpected DB access: {name}")
+
+
+@settings(max_examples=100, deadline=None)
+@given(
+    chat_id=_st_p6.integers(min_value=-10**13, max_value=10**13).filter(lambda c: str(c) != CHAT),
+    app_id=_st_p6.integers(min_value=0, max_value=10**9),
+)
+def test_property_viewdocs_unauthorized_chat(chat_id, app_id):
+    """Feature: telegram-pdf-on-demand, Property 6: Authorization.
+    **Validates: Requirements 6.1**
+    """
+    spy = _SpyDB()
+    plane = telegram_bot.TelegramControlPlane(
+        spy, None, {}, None, TOKEN, CHAT, application_factory=lambda token: FakeApplication()
+    )
+    bot = FakeBot()
+    upd = cb_update(chat_id, telegram_bot.encode_viewdocs(app_id))
+    run(plane.handle_callback(upd, types.SimpleNamespace(bot=bot)))
+    assert upd.callback_query.answers == [("No autorizado.", True)]
+    assert bot.sent == []
+    assert upd.callback_query.edits == []
+    assert spy.calls == []
+
+
+# ---------------------------------------------------------------- Property 7 (task 3.5)
+import tempfile as _tempfile_p7  # noqa: E402
+from pathlib import Path as _Path_p7  # noqa: E402
+from unittest import mock as _mock_p7  # noqa: E402
+
+from hypothesis import given, settings, strategies as _st_p7  # noqa: E402
+
+from jobnews import config as _config_p7  # noqa: E402
+
+_P7_SEG = _st_p7.text(alphabet="abcXYZ019_-.", min_size=1, max_size=8)
+
+
+@_st_p7.composite
+def _p7_stored_paths(draw):
+    kind = draw(_st_p7.sampled_from(["abs_outside", "traversal", "abs_random", "bare", "nested"]))
+    name = draw(_P7_SEG) + ".pdf"
+    segs = draw(_st_p7.lists(_P7_SEG, max_size=4))
+    if kind == "abs_outside":
+        return "{ROOT}/" + name
+    if kind == "traversal":
+        ups = "../" * draw(_st_p7.integers(1, 5))
+        return ups + "/".join(segs + [name])
+    if kind == "abs_random":
+        return "/" + "/".join(segs + [name])
+    if kind == "nested":
+        return "/".join(segs + ["..", ".."] + [name])
+    return name
+
+
+@settings(max_examples=100, deadline=None)
+@given(stored=_p7_stored_paths(), plant=_st_p7.booleans())
+def test_property_artifact_path_confinement(stored, plant):
+    """Feature: telegram-pdf-on-demand, Property 7: Artifact path confinement.
+    **Validates: Requirements 6.2**
+    """
+    with _tempfile_p7.TemporaryDirectory() as tmp:
+        root = _Path_p7(tmp).resolve()
+        out = root / "output_applications"
+        out.mkdir()
+        (root / "secret.pdf").write_bytes(b"SECRET")
+        stored = stored.replace("{ROOT}", str(root))
+        if plant:
+            (out / _Path_p7(stored).name).write_bytes(b"ok")
+
+        opened = []
+
+        class _Bot:
+            async def send_message(self, **kw):
+                pass
+
+            async def send_document(self, **kw):
+                opened.append(_Path_p7(kw["document"].name).resolve())
+
+        class _Db:
+            def get_by_id(self, app_id):
+                return {"id": app_id, "role_title": "R", "company": "C",
+                        "pdf_path": stored, "tailor_json": "{}"}
+
+        plane = telegram_bot.TelegramControlPlane(
+            _Db(), None, {}, None, TOKEN, CHAT, application_factory=lambda t: FakeApplication()
+        )
+        with _mock_p7.patch.object(_config_p7, "OUTPUT_DIR", out):
+            run(plane.send_documents(_Bot(), int(CHAT), 1))
+        for p in opened:
+            assert p.is_relative_to(out.resolve()), (stored, p)
+
+
+# ---------------------------------------------------------------- Task 3.6: viewdocs example tests
+class _DocBot(FakeBot):
+    async def send_document(self, **kw):
+        doc = kw.get("document")
+        if hasattr(doc, "read"):
+            kw["content"] = doc.read()
+        kw["document"] = "<file>"
+        self.sent.append(("document", kw))
+
+
+def _vd_setup(plane, db, tmp_path, monkeypatch, pdf_name="cv.pdf", letter="Hola mundo", write_cv=True):
+    from jobnews import config
+    monkeypatch.setattr(config, "OUTPUT_DIR", tmp_path)
+    app_id = seed(db, "drafted")
+    if write_cv:
+        (tmp_path / pdf_name).write_bytes(b"%PDF-fake" if pdf_name.endswith(".pdf") else b"<html></html>")
+    import json as _json
+    with db._connect() as conn:
+        conn.execute(
+            "UPDATE applications SET pdf_path = ?, tailor_json = ? WHERE id = ?",
+            (f"/other/machine/{pdf_name}", _json.dumps({"cover_letter": letter}), app_id),
+        )
+    plane.application.bot = _DocBot()
+    return app_id
+
+
+def _press_viewdocs(plane, data):
+    upd = cb_update(int(CHAT), data)
+    run(plane.handle_callback(upd, types.SimpleNamespace(bot=plane.application.bot)))
+    return upd.callback_query
+
+
+def test_viewdocs_application_not_found(plane):
+    plane.application.bot = _DocBot()
+    q = _press_viewdocs(plane, "viewdocs:9999")
+    sent = plane.application.bot.sent
+    assert [k for k, _ in sent] == ["message"]
+    assert "9999" in sent[0][1]["text"]
+    assert q.answers  # callback acknowledged
+
+
+def test_viewdocs_html_cv_caption(plane, db, tmp_path, monkeypatch):
+    app_id = _vd_setup(plane, db, tmp_path, monkeypatch, pdf_name="cv.html")
+    monkeypatch.setattr(telegram_bot, "ensure_cover_letter_pdf", lambda *a, **k: None)
+    _press_viewdocs(plane, f"viewdocs:{app_id}")
+    docs = [kw for k, kw in plane.application.bot.sent if k == "document"]
+    assert docs[0]["filename"] == "cv.html"
+    assert "PDF no disponible" in docs[0]["caption"]
+
+
+def test_viewdocs_txt_fallback_content(plane, db, tmp_path, monkeypatch):
+    app_id = _vd_setup(plane, db, tmp_path, monkeypatch, letter="Estimado equipo: <hola> & chau")
+    monkeypatch.setattr(telegram_bot, "ensure_cover_letter_pdf", lambda *a, **k: None)
+    _press_viewdocs(plane, f"viewdocs:{app_id}")
+    docs = [kw for k, kw in plane.application.bot.sent if k == "document"]
+    assert [d["filename"] for d in docs] == ["cv.pdf", f"Carta_{app_id}.txt"]
+    assert docs[1]["content"].decode("utf-8") == "Estimado equipo: <hola> & chau"
+
+
+def test_viewdocs_does_not_edit_draft_card_or_change_status(plane, db, tmp_path, monkeypatch):
+    app_id = _vd_setup(plane, db, tmp_path, monkeypatch)
+    monkeypatch.setattr(telegram_bot, "ensure_cover_letter_pdf", lambda *a, **k: None)
+    q = _press_viewdocs(plane, f"viewdocs:{app_id}")
+    assert q.edits == []
+    assert db.get_by_id(app_id)["status"] == "drafted"
+
+
+@pytest.mark.parametrize("role", ["cloud", "standalone"])
+def test_viewdocs_reads_cv_from_output_dir(plane, db, tmp_path, monkeypatch, role):
+    """Cloud (worker-uploaded) and standalone both resolve the CV under OUTPUT_DIR."""
+    monkeypatch.setenv("JOBNEWS_ROLE", role)
+    app_id = _vd_setup(plane, db, tmp_path, monkeypatch)
+    monkeypatch.setattr(telegram_bot, "ensure_cover_letter_pdf", lambda *a, **k: None)
+    _press_viewdocs(plane, f"viewdocs:{app_id}")
+    docs = [kw for k, kw in plane.application.bot.sent if k == "document"]
+    assert docs[0]["filename"] == "cv.pdf"
+    assert docs[0]["content"] == b"%PDF-fake"
+
+
+def test_viewdocs_cloud_cv_not_uploaded_yet_still_sends_letter(plane, db, tmp_path, monkeypatch):
+    app_id = _vd_setup(plane, db, tmp_path, monkeypatch, write_cv=False)
+    monkeypatch.setattr(telegram_bot, "ensure_cover_letter_pdf", lambda *a, **k: None)
+    _press_viewdocs(plane, f"viewdocs:{app_id}")
+    sent = plane.application.bot.sent
+    assert sent[0][0] == "message" and "no está disponible" in sent[0][1]["text"]
+    assert [kw["filename"] for k, kw in sent if k == "document"] == [f"Carta_{app_id}.txt"]
+
+
+# ---------------------------------------------------------------- Property 3: delivery matrix
+import json as _json_p3  # noqa: E402
+import tempfile as _tempfile_p3  # noqa: E402
+from pathlib import Path as _Path_p3  # noqa: E402
+
+from hypothesis import given, settings, strategies as _st_p3  # noqa: E402
+
+_P3_LIMIT = 100  # patched upload limit in bytes, so no huge files are needed
+_P3_TEXT = _st_p3.text(
+    alphabet=_st_p3.sampled_from("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789"),
+    min_size=1, max_size=25,
+).filter(lambda s: s.strip())
+
+
+class _P3Bot:
+    """Records every upload attempt; rejects the ones flagged to fail."""
+
+    def __init__(self, fail_kinds):
+        self.fail_kinds = fail_kinds
+        self.attempts = []  # (kind, filename, caption)
+        self.sent = []      # successful uploads, in order
+        self.messages = []
+
+    async def send_message(self, **kw):
+        self.messages.append(kw)
+
+    async def send_document(self, **kw):
+        kind = "cv" if kw["caption"].startswith("CV") else "letter"
+        self.attempts.append(kind)
+        if kind in self.fail_kinds:
+            raise RuntimeError("telegram rejected the upload")
+        self.sent.append((kind, kw["filename"], kw["caption"]))
+
+
+class _P3DB:
+    def __init__(self, row):
+        self.row = row
+        self.reads = 0
+
+    def get_by_id(self, app_id):
+        self.reads += 1
+        return self.row
+
+    def update_status(self, *a, **k):  # must never be called by viewdocs
+        raise AssertionError("viewdocs must not change the status")
+
+
+def _p3_press(plane, app_id):
+    bot = _P3Bot.current
+    upd = cb_update(int(CHAT), f"viewdocs:{app_id}")
+    run(plane.handle_callback(upd, types.SimpleNamespace(bot=bot)))
+    return upd.callback_query
+
+
+# Feature: telegram-pdf-on-demand, Property 3: delivery matrix
+# **Validates: Requirements 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.9, 4.2, 4.3, 4.4, 4.5**
+@settings(max_examples=150, deadline=None)
+@given(
+    app_id=_st_p3.integers(min_value=1, max_value=10**6),
+    role=_P3_TEXT,
+    company=_P3_TEXT,
+    cv_state=_st_p3.sampled_from(["pdf", "html", "no_path", "no_file", "oversize"]),
+    letter_state=_st_p3.sampled_from(["pdf", "txt_fallback", "empty", "oversize"]),
+    fail_cv=_st_p3.booleans(),
+    fail_letter=_st_p3.booleans(),
+    presses=_st_p3.integers(min_value=1, max_value=3),
+)
+def test_property_delivery_matrix(
+    app_id, role, company, cv_state, letter_state, fail_cv, fail_letter, presses
+):
+    from jobnews import config
+
+    with _tempfile_p3.TemporaryDirectory() as tmp:
+        out = _Path_p3(tmp)
+        saved_dir = config.OUTPUT_DIR
+        saved_limit = telegram_bot.TELEGRAM_MAX_UPLOAD_BYTES
+        saved_ensure = telegram_bot.ensure_cover_letter_pdf
+        config.OUTPUT_DIR = out
+        telegram_bot.TELEGRAM_MAX_UPLOAD_BYTES = _P3_LIMIT
+        try:
+            # --- CV artifact
+            cv_name = f"CV_{app_id}.pdf" if cv_state != "html" else f"CV_{app_id}.html"
+            pdf_path = None
+            if cv_state != "no_path":
+                pdf_path = f"/some/other/machine/{cv_name}"
+            if cv_state in ("pdf", "html"):
+                (out / cv_name).write_bytes(b"x" * 10)
+            elif cv_state == "oversize":
+                (out / cv_name).write_bytes(b"x" * (_P3_LIMIT + 1))
+
+            # --- letter artifact
+            letter_name = f"Carta_x_{app_id}_abcd1234.pdf"
+
+            def fake_ensure(aid, comp, rol, text):
+                if letter_state == "pdf":
+                    (out / letter_name).write_bytes(b"y" * 10)
+                    return out / letter_name
+                if letter_state == "oversize":
+                    (out / letter_name).write_bytes(b"y" * (_P3_LIMIT + 1))
+                    return out / letter_name
+                return None
+
+            telegram_bot.ensure_cover_letter_pdf = fake_ensure
+            text = "" if letter_state == "empty" else "Hola equipo"
+            row = {
+                "id": app_id, "role_title": role, "company": company, "status": "drafted",
+                "pdf_path": pdf_path, "tailor_json": _json_p3.dumps({"cover_letter": text}),
+            }
+            db = _P3DB(row)
+            plane = telegram_bot.TelegramControlPlane(
+                db, None, {}, None, TOKEN, CHAT, application_factory=lambda t: FakeApplication()
+            )
+            fail = {k for k, f in (("cv", fail_cv), ("letter", fail_letter)) if f}
+            bot = _P3Bot(fail)
+            _P3Bot.current = bot
+
+            cv_available = cv_state in ("pdf", "html")
+            letter_available = letter_state in ("pdf", "txt_fallback")
+            expected_sent = []
+            if cv_available and not fail_cv:
+                expected_sent.append("cv")
+            if letter_available and not fail_letter:
+                expected_sent.append("letter")
+            skipped = (
+                int(not cv_available) + int(letter_state in ("empty", "oversize"))
+                + int(cv_available and fail_cv) + int(letter_available and fail_letter)
+            )
+
+            for n in range(1, presses + 1):
+                bot.sent.clear()
+                bot.messages.clear()
+                bot.attempts.clear()
+                query = _p3_press(plane, app_id)
+
+                # which documents were delivered, CV before letter (2.1, 2.2, 2.3, 4.2-4.5)
+                assert [k for k, _, _ in bot.sent] == expected_sent
+                if cv_available and letter_available:
+                    assert bot.attempts == ["cv", "letter"]
+                # file name and caption (2.4, 2.5)
+                for kind, filename, caption in bot.sent:
+                    if kind == "cv":
+                        assert filename == cv_name
+                        assert caption.startswith("CV")
+                    else:
+                        assert filename == (letter_name if letter_state == "pdf" else f"Carta_{app_id}.txt")
+                        assert caption.startswith("Carta de presentación")
+                    assert f"#{app_id}" in caption and role in caption and company in caption
+                if cv_state == "html" and not fail_cv:
+                    assert "HTML" in bot.sent[0][2]
+                # one explanatory reply per skipped document (4.2-4.5)
+                assert len(bot.messages) == skipped
+                assert all(m["chat_id"] == int(CHAT) and m["text"] for m in bot.messages)
+                # acknowledged once, card untouched, status unchanged (2.6, 2.7)
+                assert query.answers == [(None, False)]
+                assert query.edits == []
+                assert query.message.replies == []
+                assert row["status"] == "drafted"
+        finally:
+            config.OUTPUT_DIR = saved_dir
+            telegram_bot.TELEGRAM_MAX_UPLOAD_BYTES = saved_limit
+            telegram_bot.ensure_cover_letter_pdf = saved_ensure
