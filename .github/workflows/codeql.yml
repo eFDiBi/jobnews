@@ -1,0 +1,5 @@
+on:
+  push:
+    branches: [ "main" ] # Make sure your target branch is listed here
+  pull_request:
+    branches: [ "main" ]
