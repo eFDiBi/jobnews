@@ -22,55 +22,69 @@ Esta guía mueve las partes que corren todo el día (Scout, Tailor, Inbox, Prep,
 
 ---
 
-## Parte 1: Crear la VM (~20 minutos)
+## Parte 1: Preparar la Mac (~15 minutos)
 
-Proveedor principal: **Oracle Cloud Always Free**. Alternativa: **Google Cloud e2-micro**. Cualquier VM Linux Debian/Ubuntu con systemd sirve.
+Todo esto se hace en tu Mac, antes de tocar la VM.
 
-### Paso 1: Cuenta y alerta de gasto
+1. **Autorizá Google** (abre un navegador, por eso no se puede hacer en la VM). Desde la raíz del repo, con el venv activo:
+   ```bash
+   python -m jobnews --mode once
+   ```
+   Se crea `token.json` en la raíz del repo (ver Paso 3.2 de `GUIA_PUESTA_EN_MARCHA.md`).
+   * **Error de WeasyPrint** (`cannot load library 'libgobject-2.0-0'`): las librerías están en Homebrew pero Python no las encuentra. Solucionalo una vez y abrí una terminal nueva:
+     ```bash
+     brew install pango
+     echo 'export DYLD_FALLBACK_LIBRARY_PATH="/opt/homebrew/lib:$DYLD_FALLBACK_LIBRARY_PATH"' >> ~/.zshrc
+     ```
+2. **Instalá Tailscale** en la Mac (`https://tailscale.com/`, plan Personal gratuito) e iniciá sesión. Es la red privada entre tu Mac y la VM.
+3. **Generá el token de sincronización** y guardalo en tu gestor de contraseñas. Lo vas a usar en la VM y en la Mac:
+   ```bash
+   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+4. **Tené a mano** tu `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`. Si usás Gemini con créditos prepagos, verificá que tengan saldo: con créditos agotados el daemon recibe un error 402 y no procesa nada.
+
+---
+
+## Parte 2: Crear la VM (~20 minutos)
+
+Proveedor principal: **Oracle Cloud Always Free**. Alternativa: **Google Cloud e2-micro**. Sirve cualquier VM Linux con systemd: Ubuntu 22.04/24.04 o Debian 12/13 (el instalador detecta la versión de Python disponible).
+
 1. Creá la cuenta del proveedor (pide una tarjeta para verificar identidad; no debería cobrar si te quedás dentro de lo gratuito).
-2. **Antes de crear nada, configurá la alerta de facturación** (Parte 9). Es la red de seguridad si algo se sale del plan gratuito.
+2. **Configurá la alerta de facturación antes de crear nada.** Es la red de seguridad si algo se sale del plan gratuito. Ponela en tu tope de gasto (o en 1 USD si tu tope es 0; si algún día aceptás pagar, por ejemplo `cost_ceiling_usd: 5` en `config.yaml`, ponela en ese valor).
+   * **Oracle:** **Billing & Cost Management → Budgets → Create budget**. Alcance: tu compartimento. Reglas de alerta al **50 % y 100 %**, con tu email.
+   * **Google Cloud:** **Billing → Budgets & alerts → Create budget**. Umbrales de 50 %, 90 % y 100 %, con email.
 
-### Paso 2: Crear la instancia (Oracle)
-1. **Compute → Instances → Create instance**.
-2. Imagen: **Ubuntu 22.04 o 24.04**. Forma (*shape*): elegí una que figure como **Always Free eligible**. Si hay stock, la Arm (`VM.Standard.A1.Flex`) con 1–2 OCPU y 6–12 GB sobra; la `VM.Standard.E2.1.Micro` (1 GB de RAM) también alcanza (el instalador crea 1 GB de swap).
-3. Subí tu clave SSH pública (o descargá la que genera Oracle).
-4. Volumen de arranque: dejá el tamaño por defecto (dentro del cupo gratuito de almacenamiento).
-5. Anotá la **IP pública** y el usuario (`ubuntu` en Ubuntu).
-6. Dejá abierto solo el puerto 22 (SSH) en la lista de seguridad. **No abras ningún otro puerto**: la API de sincronización viaja por Tailscale.
-
-### Paso 2 (alternativa): Google Cloud e2-micro
-Elegí tipo `e2-micro`, una región elegible para el nivel gratuito, disco **estándar** (no SSD) de hasta 30 GB, y Ubuntu 22.04/24.04. Ver la Parte 8 para las condiciones.
-
-### Paso 3: Entrar por SSH
-```bash
-ssh ubuntu@IP_PUBLICA_DE_LA_VM
-```
+   Las alertas **avisan, no frenan** el gasto. Si recibís una, borrá el recurso que no corresponde.
+3. **Creá la instancia.**
+   * **Oracle:** **Compute → Instances → Create instance**. Imagen Ubuntu 22.04 o 24.04. Forma marcada como **Always Free eligible**: la Arm (`VM.Standard.A1.Flex`, 1–2 OCPU y 6–12 GB) si hay stock, o la `VM.Standard.E2.1.Micro` (1 GB de RAM; el instalador crea 1 GB de swap). Subí tu clave SSH pública. Disco por defecto.
+   * **Google Cloud:** tipo `e2-micro`, región elegible para el nivel gratuito, disco **estándar** (no SSD) de hasta 30 GB, Ubuntu 22.04/24.04 o Debian.
+4. **Red:** dejá abierto solo el puerto 22 (SSH). **No abras ningún otro puerto**: la API de sincronización viaja por Tailscale.
+5. **Entrá por SSH.** En Oracle: `ssh ubuntu@IP_PUBLICA_DE_LA_VM`. En Google Cloud podés usar el botón **SSH** de la consola (ventana del navegador).
+6. **Anotá tu usuario en la VM:** corré `whoami`. En Ubuntu de Oracle es `ubuntu`; en Google Cloud suele ser el nombre de tu cuenta de Google (por ejemplo `bazanfedericoa`). Lo llamamos `USUARIO_VM` en el resto de la guía.
+7. **Permitir el acceso desde tu Mac** (necesario para el script de migración). En la Mac, imprimí tu clave pública:
+   ```bash
+   cat ~/.ssh/id_ed25519.pub
+   ```
+   Y **en la VM, en la sesión de `USUARIO_VM`** (la clave solo sirve para el usuario en cuyo `~/.ssh` la guardes), agregala **al final** del archivo:
+   ```bash
+   mkdir -p ~/.ssh && chmod 700 ~/.ssh
+   echo 'PEGÁ_ACÁ_LA_LÍNEA_ssh-ed25519_...' >> ~/.ssh/authorized_keys
+   chmod 600 ~/.ssh/authorized_keys
+   ```
+8. **Sudo sin contraseña** para `USUARIO_VM`, también necesario para el script (si `sudo` te pide contraseña, el script se queda esperando). Probalo con `sudo -n true`; si falla, corré en la VM:
+   ```bash
+   echo "$USER ALL=(ALL) NOPASSWD:ALL" | sudo tee /etc/sudoers.d/$USER
+   sudo chmod 440 /etc/sudoers.d/$USER
+   ```
+   Si ningún usuario tiene `sudo` (por ejemplo, Google Cloud con OS Login), dale a tu cuenta el rol **Compute OS Admin Login** en IAM.
 
 ---
 
-## Parte 2: Tailscale (~10 minutos)
+## Parte 3: Instalar el daemon en la VM (~15 minutos)
 
-Tailscale crea una red privada entre tu Mac y la VM. El plan Personal es gratuito.
+Todo en la VM.
 
-1. Creá tu cuenta en `https://tailscale.com/` (plan Personal).
-2. **En tu Mac:** instalá la app de Tailscale e iniciá sesión.
-3. **En la VM:** el instalador (Parte 3) instala Tailscale. Después, activalo:
-   ```bash
-   sudo tailscale up
-   ```
-   Abrí el link que imprime, iniciá sesión con la misma cuenta y aprobá la VM.
-4. Anotá la IP de Tailscale de la VM (empieza con `100.`):
-   ```bash
-   tailscale ip -4
-   ```
-   Esa IP es tu `SYNC_BIND` (con puerto, ej. `100.x.y.z:8765`) y la base de `sync_url` en tu Mac.
-5. **Probá desde la Mac** (después de arrancar el daemon, Parte 6): `ping 100.x.y.z`.
-
----
-
-## Parte 3: Instalar el daemon en la VM (~10 minutos)
-
-1. **Traé el código** a la VM (el repo es tuyo; usá la URL de tu repo):
+1. **Traé el código** (usá la URL de tu repo):
    ```bash
    sudo apt-get update && sudo apt-get install -y git
    git clone URL_DE_TU_REPO ~/jobnews
@@ -80,35 +94,17 @@ Tailscale crea una red privada entre tu Mac y la VM. El plan Personal es gratuit
    ```bash
    sudo deploy/install_cloud.sh
    ```
-   Hace esto: instala paquetes (Python 3.12, `rclone`, Tailscale y las librerías de PDF), crea el usuario de sistema `jobnews`, crea un swap de 1 GB si la VM tiene poca RAM, copia el código a `/opt/jobnews`, arma el entorno virtual e instala `pip install -e ".[cloud]"`, y registra el servicio `jobnews-daemon` en systemd. **No** instala Playwright: la nube nunca abre el navegador de LinkedIn.
-3. **Dónde queda cada cosa en la VM:**
-
-   | Ruta | Contenido |
-   |---|---|
-   | `/opt/jobnews` | Código, `.venv`, `config.yaml`, `cv_master.json`, `fonts/`, `daemon.log` |
-   | `/var/lib/jobnews` | Datos: `tracker.db`, `output_applications/`, `backups/` |
-   | `/etc/jobnews` | Secretos: `jobnews.env`, `token.json`, `credentials.json` |
-
-   Esto coincide con el código: `config.yaml`, `cv_master.json` y `fonts/` se leen de la raíz del repo instalado (`/opt/jobnews`), y la base y las salidas de `JOBNEWS_DATA_DIR` (`/var/lib/jobnews`). `daemon.log` se escribe en la carpeta de trabajo del servicio (`/opt/jobnews`) con rotación (10 MB, 3 backups). También podés ver los logs con `journalctl -u jobnews-daemon -f`.
-4. **Permisos de `/etc/jobnews`:** el instalador ya los deja correctos, no hace falta ajustar nada. Podés verificarlos:
+   Instala paquetes (Python ≥ 3.12, `rclone`, Tailscale y las librerías de PDF), crea el usuario de sistema `jobnews`, crea un swap de 1 GB si la VM tiene poca RAM, copia el código a `/opt/jobnews`, arma el entorno virtual con `pip install -e ".[cloud]"` y registra el servicio `jobnews-daemon`. **No** instala Playwright: la nube nunca abre el navegador de LinkedIn. Si la distribución no trae Python 3.12 o más nuevo, en Ubuntu agrega el PPA deadsnakes; en Debian 13 usa el Python 3.13 del sistema.
+3. **Activá Tailscale:**
    ```bash
-   sudo ls -ld /etc/jobnews /etc/jobnews/jobnews.env
+   sudo tailscale up
    ```
-   Debe verse `drwx------ jobnews jobnews` para la carpeta y `-rw------- root root` para `jobnews.env`.
-   * La carpeta es de `jobnews` (modo 700): al renovar el acceso de Google, el daemon escribe `token.json.tmp` ahí y lo renombra.
-   * El daemon avisa en el log si un archivo secreto tiene permisos más abiertos que `0600`. systemd lee `jobnews.env` como root, así que `root:root 600` funciona.
-
----
-
-## Parte 4: Secretos
-
-Los secretos solo viven en `/etc/jobnews/` (fuera del repo, que además los excluye con `.gitignore`).
-
-1. **Generá el token de sincronización** (en cualquier terminal) y guardalo en tu gestor de contraseñas. Lo vas a usar en la VM y en la Mac:
+   Abrí el link que imprime, iniciá sesión con la misma cuenta que en la Mac y aprobá la VM. Después anotá su IP (empieza con `100.`):
    ```bash
-   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+   tailscale ip -4
    ```
-2. **Editá el archivo de entorno en la VM:**
+   La llamamos `IP_TAILSCALE_DE_LA_VM`. A partir de acá, usá esa IP (no la pública) para conectarte desde la Mac.
+4. **Completá los secretos** en `/etc/jobnews/jobnews.env` (fuera del repo, que además los excluye con `.gitignore`):
    ```bash
    sudo nano /etc/jobnews/jobnews.env
    ```
@@ -117,36 +113,38 @@ Los secretos solo viven en `/etc/jobnews/` (fuera del repo, que además los excl
    JOBNEWS_DATA_DIR=/var/lib/jobnews
    JOBNEWS_SECRETS_DIR=/etc/jobnews
    JOBNEWS_ENV_FILE=/etc/jobnews/jobnews.env
-   SYNC_BIND=100.x.y.z:8765
-   SYNC_TOKEN=<el token del paso 1>
+   SYNC_BIND=IP_TAILSCALE_DE_LA_VM:8765
+   SYNC_TOKEN=<el token que generaste en la Mac>
    JOBNEWS_BACKUP_REMOTE=gdrive-crypt
    GEMINI_API_KEY=AIza...
    TELEGRAM_BOT_TOKEN=123456789:AAA...
    TELEGRAM_CHAT_ID=123456789
    ```
-   * `SYNC_BIND` es la IP de Tailscale de la VM (Parte 2) y el puerto. Sin `SYNC_BIND` o sin `SYNC_TOKEN`, la API de sincronización queda desactivada y el worker no puede conectarse.
-   * Si falta `TELEGRAM_BOT_TOKEN` o `TELEGRAM_CHAT_ID`, el daemon arranca sin Telegram y lo avisa en el log.
-3. **`credentials.json` y `token.json`:** se copian en la Parte 5.
+   * Sin `SYNC_BIND` o sin `SYNC_TOKEN`, la API de sincronización queda desactivada y el worker no puede conectarse.
+   * Si falta `TELEGRAM_BOT_TOKEN` o `TELEGRAM_CHAT_ID`, el daemon arranca sin Telegram y lo avisa en el log. Antes de la primera prueba, mandale `/start` a tu bot desde Telegram.
+   * `JOBNEWS_BACKUP_REMOTE` es el destino cifrado de los backups; hasta que lo configures (sección de backups) el backup diario falla y avisa.
+5. **Dónde queda cada cosa en la VM:**
 
-La app redacta estos valores en logs y mensajes, pero igual no los pegues en ningún lado. Para rotar tokens, el procedimiento es el de la sección de rotación de `GUIA_PUESTA_EN_MARCHA.md`, editando `/etc/jobnews/jobnews.env` y corriendo `sudo systemctl restart jobnews-daemon`.
+   | Ruta | Contenido |
+   |---|---|
+   | `/opt/jobnews` | Código, `.venv`, `config.yaml`, `cv_master.json`, `fonts/`, `daemon.log` |
+   | `/var/lib/jobnews` | Datos: `tracker.db`, `output_applications/`, `backups/` |
+   | `/etc/jobnews` | Secretos: `jobnews.env`, `token.json`, `credentials.json` |
+
+   `/etc/jobnews` queda con `drwx------ jobnews jobnews` y `jobnews.env` con `-rw------- root root` (verificalo con `sudo ls -ld /etc/jobnews /etc/jobnews/jobnews.env`). La carpeta es de `jobnews` para que el daemon pueda renovar `token.json`; systemd lee `jobnews.env` como root. `daemon.log` rota (10 MB, 3 backups). También hay logs con `journalctl -u jobnews-daemon -f`.
+
+> **Importante:** el servicio corre el código de `/opt/jobnews`, no el de `~/jobnews`. Un `git pull` en tu clone no actualiza el servicio;: para eso se usa `deploy/update_cloud.sh` (sección Mantenimiento).
 
 ---
 
-## Parte 5: Pasar tus datos y el `token.json` a la VM
+## Parte 4: Migrar tus datos y primer arranque (~10 minutos)
 
-### 5.1 Autorizá Google en tu Mac (si todavía no lo hiciste)
-El flujo de autorización abre un navegador, por eso se hace en tu Mac, no en la VM. Desde la raíz del repo, con el venv activo:
+### 4.1 Migrar desde la Mac
+Desde la raíz del repo en tu Mac, usando la IP de Tailscale de la VM:
 ```bash
-python -m jobnews --mode once
+deploy/migrate_to_cloud.sh USUARIO_VM@IP_TAILSCALE_DE_LA_VM
 ```
-Se crea `token.json` en la raíz del repo (ver Paso 3.2 de la guía de puesta en marcha).
-
-### 5.2 Migrar todo con el script
-Desde la raíz del repo en tu Mac (usá la IP pública de la VM, o su IP de Tailscale si ya está activa):
-```bash
-deploy/migrate_to_cloud.sh ubuntu@IP_DE_LA_VM
-```
-El script: frena el daemon local y el launch agent del worker, hace un backup local (`backups/`), y copia a la VM:
+El script frena el daemon local y el launch agent del worker, hace un backup local en `backups/` (que está en `.gitignore`: contiene tus datos), y copia a la VM:
 
 | Origen en la Mac | Destino en la VM |
 |---|---|
@@ -154,58 +152,38 @@ El script: frena el daemon local y el launch agent del worker, hace un backup lo
 | `cv_master.json`, `config.yaml`, `fonts/` | `/opt/jobnews/` |
 | `token.json`, `credentials.json` | `/etc/jobnews/` (modo 600, dueño `jobnews`) |
 
-Pide `sudo` en la VM. Los CVs ya generados siguen siendo válidos: las rutas guardadas en la base se resuelven por nombre de archivo dentro de `output_applications/`.
+Termina con `Done. On the VM: sudo systemctl start jobnews-daemon`. Los CVs ya generados siguen siendo válidos: las rutas guardadas en la base se resuelven por nombre de archivo dentro de `output_applications/`.
 
-### 5.3 Transferir `token.json` más adelante (re-autorización)
-Si Google revoca el acceso (el daemon te avisa por Telegram: *re-autorizá*), o si regenerás el token:
+### 4.2 Arrancar el servicio
+En la VM:
+```bash
+sudo systemctl start jobnews-daemon
+journalctl -u jobnews-daemon -f     # Ctrl+C para salir
+```
+No tiene que aparecer `Running daemon without Telegram` ni errores de permisos de archivos secretos.
 
-1. En la Mac, borrá el `token.json` viejo y corré `python -m jobnews --mode once` para autorizar de nuevo.
-2. Copialo a la VM y dejalo en el Secret_Store con los permisos correctos:
-   ```bash
-   scp token.json ubuntu@IP_DE_LA_VM:/tmp/token.json
-   ssh -t ubuntu@IP_DE_LA_VM "sudo install -o jobnews -g jobnews -m 600 /tmp/token.json /etc/jobnews/token.json && rm /tmp/token.json"
-   ```
-3. No hace falta reiniciar: el daemon retoma Gmail y Calendar cuando cambia la fecha de modificación de `token.json`.
-
-Mientras el token es válido, el daemon lo renueva solo y guarda la versión actualizada en `/etc/jobnews/token.json`. No tenés que copiarlo de nuevo cada vez.
-
----
-
-## Parte 6: Primer arranque
-
-1. **Activá Tailscale** en la VM si no lo hiciste: `sudo tailscale up`.
-2. **Arrancá el servicio:**
-   ```bash
-   sudo systemctl start jobnews-daemon
-   journalctl -u jobnews-daemon -f
-   ```
-   Tiene que **no** aparecer `Running daemon without Telegram` ni errores de permisos de archivos secretos.
-3. **Verificá en Telegram:** el bot manda un mensaje de inicio con el rol (`cloud`). Probá `/status`: incluye la hora de la última sincronización del worker (todavía vacía).
-4. **Verificá el arranque automático y la recuperación:**
+### 4.3 Verificar
+1. **Telegram:** llega un mensaje "Cloud daemon started (role=cloud)". Probá `/status`: incluye la hora de la última sincronización del worker (todavía vacía).
+2. **Arranque automático y recuperación:**
    ```bash
    systemctl is-enabled jobnews-daemon        # enabled
-   sudo systemctl kill -s KILL jobnews-daemon # debería volver solo en ~10 s
+   sudo systemctl kill -s KILL jobnews-daemon # vuelve solo en ~10 s
    systemctl status jobnews-daemon
    ```
-   El servicio usa `Restart=always` con `RestartSec=10`, así que se reinicia tras una caída y al reiniciar la VM.
-5. **Probá la API desde tu Mac** (con el token real):
+   El servicio usa `Restart=always` con `RestartSec=10`: se reinicia tras una caída y al reiniciar la VM.
+3. **API desde tu Mac** (con el token real):
    ```bash
-   curl -H "Authorization: Bearer <SYNC_TOKEN>" "http://100.x.y.z:8765/applications?status=approved"
+   curl -H "Authorization: Bearer <SYNC_TOKEN>" "http://IP_TAILSCALE_DE_LA_VM:8765/applications?status=approved"
    ```
-   Debería devolver una lista JSON (posiblemente vacía). Sin el encabezado responde 401.
+   Debe devolver una lista JSON (posiblemente vacía). Sin el encabezado responde 401.
 
-Los horarios del Scout y los demás agentes salen de `config.yaml`, con la zona horaria configurada. Si el Scout está en `08:00`, corre a las 08:00 de esa zona horaria, no de la VM.
+Los horarios de los agentes salen de `config.yaml`, en la zona horaria configurada (no la de la VM).
 
-### Actualizar el código
-```bash
-cd /opt/jobnews
-sudo deploy/update.sh
-```
-Hace `git pull`, reinstala dependencias y reinicia el servicio. Los datos de `/var/lib/jobnews` y los secretos de `/etc/jobnews` no se tocan. `config.yaml` y `cv_master.json` no están en git, así que el `pull` tampoco los pisa.
+> **No dejes el daemon de la Mac prendido** (`--mode daemon`) mientras la nube esté activa: los dos procesarían las mismas ofertas y competirían por el bot de Telegram.
 
 ---
 
-## Parte 7: El worker en tu Mac (launchd)
+## Parte 5: El worker en tu Mac (launchd)
 
 El worker es un proceso que hace un ciclo de 60 segundos. En cada vuelta compara la hora actual con la última ejecución de cada tarea:
 
@@ -280,11 +258,42 @@ El archivo `deploy/com.jobnews.worker.plist` arranca el worker **al iniciar sesi
 
 ---
 
-## Parte 8: Backups y restauración
+---
+
+## Parte 6: Mantenimiento
+
+### Actualizar el código
+Subí los cambios desde la Mac (`git push`) y, en la VM:
+```bash
+cd ~/jobnews && git pull && sudo deploy/update_cloud.sh
+```
+El script hace `git pull` en tu clone, copia `src/`, `pyproject.toml` y `deploy/` a `/opt/jobnews`, actualiza dependencias y reinicia el servicio. No toca `config.yaml`, `cv_master.json`, `tracker.db`, `jobnews.env` ni los secretos. El primer `git pull` de arriba trae la versión más nueva del propio script; en las siguientes actualizaciones alcanza con `sudo deploy/update_cloud.sh`.
+
+Si cambiás `config.yaml` o `cv_master.json` (no están en git), copialos a `/opt/jobnews/` a mano o con `deploy/migrate_to_cloud.sh`, y reiniciá el servicio.
+
+### Re-autorizar Google (`token.json`)
+Si Google revoca el acceso (el daemon avisa por Telegram: *re-autorizá*):
+
+1. En la Mac, borrá el `token.json` viejo y corré `python -m jobnews --mode once` para autorizar de nuevo.
+2. Copialo a la VM:
+   ```bash
+   scp token.json USUARIO_VM@IP_TAILSCALE_DE_LA_VM:/tmp/token.json
+   ssh -t USUARIO_VM@IP_TAILSCALE_DE_LA_VM "sudo install -o jobnews -g jobnews -m 600 /tmp/token.json /etc/jobnews/token.json && rm /tmp/token.json"
+   ```
+3. No hace falta reiniciar: el daemon retoma Gmail y Calendar cuando cambia la fecha de modificación de `token.json`.
+
+Mientras el token es válido, el daemon lo renueva solo y guarda la versión nueva en `/etc/jobnews/token.json`.
+
+### Rotar secretos
+Editá `/etc/jobnews/jobnews.env` (procedimiento de rotación en `GUIA_PUESTA_EN_MARCHA.md`) y corré `sudo systemctl restart jobnews-daemon`.
+
+---
+
+## Parte 7: Backups y restauración
 
 El daemon en la nube hace un backup consistente de `tracker.db` **todos los días a las 03:30**, lo comprime, lo sube **cifrado** a un destino fuera de la VM y conserva los últimos `backup_keep` (14 por defecto, configurable en `config.yaml`). Si falla, lo registra y te avisa por Telegram (`BACKUP FALLIDO`).
 
-### 8.1 Configurar `rclone` con cifrado (`crypt`)
+### 7.1 Configurar `rclone` con cifrado (`crypt`)
 Los backups contienen datos personales, así que se cifran antes de subir. Hacelo **como el usuario `jobnews`** (su configuración de `rclone` es la que usa el daemon).
 
 1. **Instalá `rclone` en tu Mac** (para autorizar Google Drive con navegador):
@@ -302,9 +311,9 @@ Los backups contienen datos personales, así que se cifran antes de subir. Hacel
    ```bash
    sudo -u jobnews -H rclone lsd gdrive-crypt:
    ```
-7. `JOBNEWS_BACKUP_REMOTE=gdrive-crypt` ya está en `/etc/jobnews/jobnews.env` (Parte 4). Los backups quedan en `jobnews-backups/` dentro del remoto. Sin esa variable, el backup local se crea, pero la tarea falla y avisa, porque un backup solo en el disco de la VM no cuenta.
+7. `JOBNEWS_BACKUP_REMOTE=gdrive-crypt` ya está en `/etc/jobnews/jobnews.env`. Los backups quedan en `jobnews-backups/` dentro del remoto. Sin esa variable, el backup local se crea, pero la tarea falla y avisa, porque un backup solo en el disco de la VM no cuenta.
 
-### 8.2 Probar un backup a mano
+### 7.2 Probar un backup a mano
 ```bash
 sudo -u jobnews -H env JOBNEWS_DATA_DIR=/var/lib/jobnews JOBNEWS_BACKUP_REMOTE=gdrive-crypt \
   /opt/jobnews/.venv/bin/python -m jobnews --mode backup
@@ -315,7 +324,7 @@ sudo -u jobnews -H rclone lsf gdrive-crypt:jobnews-backups/
 ```
 Los nombres tienen la forma `tracker-AAAAMMDDTHHMMSSZ.db.gz`.
 
-### 8.3 Restaurar un backup
+### 7.3 Restaurar un backup
 1. **Elegí el backup** y bajalo a la VM:
    ```bash
    sudo -u jobnews -H rclone lsf gdrive-crypt:jobnews-backups/
@@ -339,7 +348,9 @@ Los nombres tienen la forma `tracker-AAAAMMDDTHHMMSSZ.db.gz`.
 
 ---
 
-## Parte 9: Límites gratuitos, costos y alerta de gasto
+---
+
+## Parte 8: Límites gratuitos y costos
 
 > **Verificá los límites vigentes antes de desplegar.** Los proveedores cambian cupos y condiciones. Lo siguiente es una referencia; la fuente de verdad son estas páginas:
 > * Oracle: `https://www.oracle.com/cloud/free/` y su FAQ de Always Free.
@@ -348,7 +359,7 @@ Los nombres tienen la forma `tracker-AAAAMMDDTHHMMSSZ.db.gz`.
 > * Google Drive: `https://one.google.com/about/plans` (15 GB compartidos con Gmail y Fotos).
 > * Gemini: `https://ai.google.dev/pricing`.
 
-### 9.1 Límites de referencia y cómo no excederlos
+### 8.1 Límites de referencia y cómo no excederlos
 
 | Recurso | Límite gratuito de referencia | Cómo no excederlo |
 |---|---|---|
@@ -367,7 +378,7 @@ Hábitos para mantenerte en 0 USD:
 * Si el proveedor ofrece promociones o créditos de prueba que caducan, tené presente cuándo terminan.
 * Mantené `cost_ceiling_usd: 0` en `config.yaml` mientras uses solo lo gratuito.
 
-### 9.2 Costo mensual esperado
+### 8.2 Costo mensual esperado
 
 | Recurso | Costo mensual |
 |---|---|
@@ -377,18 +388,9 @@ Hábitos para mantenerte en 0 USD:
 | Gemini, nivel gratuito | 0 USD dentro de la cuota |
 | **Total** | **0 USD** |
 
-### 9.3 Alerta de facturación
-
-Configurala **siempre**, aunque tu tope sea 0 USD. Si algún día aceptás pagar algo (por ejemplo `cost_ceiling_usd: 5` en `config.yaml`), poné la alerta en **ese valor**.
-
-* **Oracle:** menú **Billing & Cost Management → Budgets → Create budget**. Alcance: tu compartimento (*compartment*). Monto: tu tope (usá un monto mínimo, como 1 USD, si tu tope es 0). Agregá una regla de alerta al **50 % y 100 %** del monto real, con tu email como destinatario.
-* **Google Cloud:** **Billing → Budgets & alerts → Create budget**. Monto: tu tope (o 1 USD). Dejá los umbrales en 50 %, 90 % y 100 % con notificación por email.
-
-Estas alertas **avisan, no frenan** el gasto. Si recibís una, entrá a la consola y eliminá el recurso que no corresponde.
-
 ---
 
-## Parte 10: Volver a modo local (standalone)
+## Parte 9: Volver a modo local (standalone)
 
 Podés dejar la nube cuando quieras: el modo `standalone` es el comportamiento de siempre y el código no cambia.
 
@@ -406,11 +408,11 @@ Podés dejar la nube cuando quieras: el modo `standalone` es el comportamiento d
    ```
 3. **Traé los datos a la Mac.** Dejá la base más reciente y los archivos generados:
    ```bash
-   ssh -t ubuntu@IP_DE_LA_VM "sudo cp /var/lib/jobnews/tracker.db /tmp/tracker.db && sudo cp /etc/jobnews/token.json /tmp/token.json && sudo chmod 644 /tmp/tracker.db /tmp/token.json"
-   scp ubuntu@IP_DE_LA_VM:/tmp/tracker.db ./tracker.db
-   scp ubuntu@IP_DE_LA_VM:/tmp/token.json ./token.json
-   scp -r ubuntu@IP_DE_LA_VM:/var/lib/jobnews/output_applications/. ./output_applications/
-   ssh ubuntu@IP_DE_LA_VM "rm /tmp/tracker.db /tmp/token.json"
+   ssh -t USUARIO_VM@IP_TAILSCALE_DE_LA_VM "sudo cp /var/lib/jobnews/tracker.db /tmp/tracker.db && sudo cp /etc/jobnews/token.json /tmp/token.json && sudo chmod 644 /tmp/tracker.db /tmp/token.json"
+   scp USUARIO_VM@IP_TAILSCALE_DE_LA_VM:/tmp/tracker.db ./tracker.db
+   scp USUARIO_VM@IP_TAILSCALE_DE_LA_VM:/tmp/token.json ./token.json
+   scp -r USUARIO_VM@IP_TAILSCALE_DE_LA_VM:/var/lib/jobnews/output_applications/. ./output_applications/
+   ssh USUARIO_VM@IP_TAILSCALE_DE_LA_VM "rm /tmp/tracker.db /tmp/token.json"
    chmod 600 token.json
    ```
    Antes, hacé una copia de la `tracker.db` vieja de tu Mac por si querés comparar. (Alternativa: bajá el `.db.gz` del backup cifrado y usá `python -m jobnews --mode restore --file <archivo>`.)
@@ -427,6 +429,23 @@ Podés dejar la nube cuando quieras: el modo `standalone` es el comportamiento d
 
 ---
 
+---
+
+## Parte 10: Problemas frecuentes
+
+| Síntoma | Causa y solución |
+|---|---|
+| `E: Unable to locate package software-properties-common` al instalar | Debian no trae ese paquete. Usá la versión actual de `deploy/install_cloud.sh`, que no lo necesita. |
+| `cannot load library 'libgobject-2.0-0'` en la Mac | Python no encuentra las librerías de Homebrew. Ver Parte 1, paso 1. |
+| `Permission denied (publickey)` al migrar | Usuario equivocado (no es `ubuntu` en Google Cloud) o tu clave no está en `~/.ssh/authorized_keys` de ese usuario. Ver Parte 2, pasos 6 y 7. |
+| El script de migración se queda en `[sudo] password for ...` | El usuario no tiene sudo sin contraseña. Cancelá con Ctrl+C y seguí el paso 8 de la Parte 2. Los archivos ya copiados quedan en `/tmp/jobnews-migrate` y el script se puede repetir. |
+| `HTTP 402 ... prepayment credits are depleted` en el log | Se acabaron los créditos prepagos de Gemini. Recargá en `https://aistudio.google.com/projects`. El daemon salta el trabajo y reintenta en la próxima corrida; no se pierde nada. |
+| `Telegram bot failed to start (BadRequest)` | Con la versión actual, el mensaje de inicio ya no usa caracteres que rompen el Markdown. Si persiste, revisá `TELEGRAM_CHAT_ID` (numérico, sin comillas ni espacios) y mandale `/start` al bot. |
+| Actualicé el código con `git pull` y el servicio sigue igual | El servicio corre `/opt/jobnews`. Usá `sudo deploy/update_cloud.sh` (Parte 6). |
+| `git pull` falla en `/opt/jobnews` con `Permission denied (publickey)` | `/opt/jobnews` es una copia sin credenciales de Git. Hacé el `pull` en `~/jobnews`. |
+
+---
+
 ## Referencia rápida
 
 | Tarea | Comando |
@@ -434,11 +453,11 @@ Podés dejar la nube cuando quieras: el modo `standalone` es el comportamiento d
 | Estado del daemon (VM) | `systemctl status jobnews-daemon` |
 | Logs en vivo (VM) | `journalctl -u jobnews-daemon -f` |
 | Reiniciar (VM) | `sudo systemctl restart jobnews-daemon` |
-| Actualizar código (VM) | `sudo /opt/jobnews/deploy/update.sh` |
+| Actualizar código (VM) | `cd ~/jobnews && git pull && sudo deploy/update_cloud.sh` |
 | Worker en vivo (Mac) | `tail -f /tmp/jobnews-worker.log` |
 | Frenar / iniciar worker (Mac) | `launchctl bootout gui/$(id -u)/com.jobnews.worker` / `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.jobnews.worker.plist` |
 | Login de LinkedIn (Mac) | `python -m jobnews --mode login` |
-| Backup a mano (VM) | ver 8.2 |
-| Restaurar (VM) | `--mode restore --file <archivo.db.gz>` con el daemon frenado (ver 8.3) |
+| Backup a mano (VM) | ver 7.2 |
+| Restaurar (VM) | `--mode restore --file <archivo.db.gz>` con el daemon frenado (ver 7.3) |
 
 Los archivos `credentials.json`, `token.json`, `jobnews.env`, el plist con `SYNC_TOKEN`, `playwright_profile/` y la configuración de `rclone` dan acceso a tus cuentas y datos: no los compartas ni los subas a ningún repositorio.
