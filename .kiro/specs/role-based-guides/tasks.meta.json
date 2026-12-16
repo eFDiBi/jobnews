@@ -1,0 +1,401 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Build the content inventory": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234046
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428238814
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428376550
+      }
+    ],
+    "2.1 Create `tests/unit/test_docs.py` with the check helpers": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234111
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428380742
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428483176
+      }
+    ],
+    "2.2 Write unit tests for the checker with fixture strings": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234146
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428489076
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428594229
+      }
+    ],
+    "3.1 Create `docs/GUIA_CONFIGURACION.md` with the accounts table and the keys table": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234178
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428383165
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428483950
+      }
+    ],
+    "3.2 Add the `config.yaml` section and the never-commit file list": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234253
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428491216
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428595016
+      }
+    ],
+    "3.3 Add the secret rotation section": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234287
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428603682
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428703774
+      }
+    ],
+    "4.1 Create `docs/GUIA_USUARIO.md` with the scenario table, prerequisites and conventions": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234318
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428385498
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428484462
+      }
+    ],
+    "4.2 Write the Local installation section": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234351
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428493405
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428595569
+      }
+    ],
+    "4.3 Write the Hybrid installation section": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234391
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428606067
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428704422
+      }
+    ],
+    "4.4 Write the first-run and update sections": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234428
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428709082
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428809203
+      }
+    ],
+    "4.5 Write the \"de la alerta a la entrevista\" section": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234465
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428814205
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428883737
+      }
+    ],
+    "4.6 Write maintenance and troubleshooting sections": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234498
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428890930
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429073293
+      }
+    ],
+    "5.1 Create `docs/GUIA_DESARROLLADOR.md` with the situation table, first-time setup and repo map": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234530
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428387530
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428485146
+      }
+    ],
+    "5.2 Write the modify and add feature procedures": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234562
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428495280
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428596149
+      }
+    ],
+    "5.3 Write the local testing section": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234595
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428607919
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428702949
+      }
+    ],
+    "5.4 Write the VM testing, pre-merge and troubleshooting sections": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234629
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428711701
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428810016
+      }
+    ],
+    "6.1 Create `docs/README.md` and link it from `README.md`": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234662
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429078423
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429216454
+      }
+    ],
+    "6.2 Reduce `GUIA_PUESTA_EN_MARCHA.md` and `GUIA_NUBE_HIBRIDA.md` to pointers": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234736
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429081095
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429217158
+      }
+    ],
+    "7. Checkpoint: run the Guide_Check and the full test suite": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234769
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429220805
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429279522
+      }
+    ],
+    "8.1 Follow the User_Guide Local installation and first run on a clean macOS user account, and fix unclear steps": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234802
+      }
+    ],
+    "8.2 Follow the Developer_Guide first-time setup in a fresh clone, and fix unclear steps": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234835
+      }
+    ],
+    "8.3 Run the Hybrid install, the branch deploy and the rollback on a real VM, and fix unclear steps": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234868
+      }
+    ],
+    "9. Final checkpoint": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428234902
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429687014
+      },
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429713769
+      }
+    ],
+    "2. Add the Guide_Check test": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428594268
+      }
+    ],
+    "3. Write the Configuration_Guide": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428703829
+      }
+    ],
+    "5. Write the Developer_Guide": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797428810064
+      }
+    ],
+    "4. Write the User_Guide": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429073334
+      }
+    ],
+    "6. Add the index and replace the Legacy_Guides": [
+      {
+        "executionId": "c5d37b66-9dbc-4603-b43c-3f4707d1af8f",
+        "chatSessionId": "sess_3ea0aa9b-fd23-47ce-8375-00e9cda673fb",
+        "timestamp": 1797429217206
+      }
+    ]
+  }
+}

@@ -37,4 +37,4 @@ Exit code is 0 on creation and 1 on validation error, duplicate or unreachable d
 
 With the `worker` role the job is sent through the Sync API and is tailored by the cloud process on its next Tailor run. `--tailor-now` only prints that Tailor runs in the cloud.
 
-See `GUIA_PUESTA_EN_MARCHA.md` for the full setup guide (in Spanish).
+See the [guide index](docs/README.md) for the full setup, developer and configuration guides (in Spanish).
