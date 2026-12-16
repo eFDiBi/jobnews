@@ -11,14 +11,16 @@ import io
 import json
 import logging
 import re
+import unicodedata
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, Optional
 
 from jobnews import health
 from jobnews.backoff import backoff_delay
 from jobnews.agents.status import build_status_report
 from jobnews.config import artifact_path
 from jobnews.cover_letter import ensure_cover_letter_pdf
+from jobnews.manual_entry import ManualEntryError, ManualJobInput, add_manual_job
 from jobnews.models import StateTransitionError
 from jobnews.notifier import Notifier
 from jobnews.security import redact_secrets
@@ -43,6 +45,87 @@ def parse_callback(data: str) -> tuple[str, int]:
     if match is None:
         raise ValueError("malformed callback data")
     return match.group(1), int(match.group(2))
+
+
+AGREGAR_HELP = (
+    "Formato de /agregar (* = obligatorio):\n"
+    "\n"
+    "/agregar\n"
+    "Empresa: Acme *\n"
+    "Rol: Engineering Manager *\n"
+    "URL: https://acme.com/jobs/1\n"
+    "Color: #112233\n"
+    "Descripcion: texto de la oferta, puede tener varias lineas *\n"
+    "\n"
+    "Descripcion va al final: todo lo que sigue hasta el fin del mensaje "
+    "es la descripcion. URL y Color son opcionales."
+)
+
+# key (accent-stripped, lowercase) -> (ManualJobInput field, display name)
+_AGREGAR_KEYS = {
+    "empresa": "company",
+    "rol": "role_title",
+    "url": "url",
+    "color": "brand_color",
+    "descripcion": "description",
+}
+_AGREGAR_LINE_RE = re.compile(r"^\s*([^\W\d_]+)\s*:(.*)$", re.UNICODE)
+_AGREGAR_REQUIRED = (
+    ("company", "Empresa"),
+    ("role_title", "Rol"),
+    ("description", "Descripcion"),
+)
+
+
+def _fold_key(text: str) -> str:
+    decomposed = unicodedata.normalize("NFD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
+
+
+def parse_agregar_text(text: str) -> ManualJobInput:
+    """Parse the ``/agregar`` message body into a ``ManualJobInput``.
+
+    Keys are matched ignoring case and accents. ``Descripcion`` takes the rest
+    of the line after the colon plus every following line. Lines before it that
+    are not a known ``key: value`` pair are ignored. Raises ManualEntryError
+    naming the first missing required field.
+    """
+    values: Dict[str, str] = {}
+    lines = (text or "").splitlines()
+    for index, line in enumerate(lines):
+        match = _AGREGAR_LINE_RE.match(line)
+        if not match:
+            continue
+        field = _AGREGAR_KEYS.get(_fold_key(match.group(1)))
+        if field is None or field in values:
+            continue
+        if field == "description":
+            rest = [match.group(2)] + lines[index + 1:]
+            values[field] = "\n".join(rest).strip()
+            break
+        values[field] = match.group(2).strip()
+
+    for field, label in _AGREGAR_REQUIRED:
+        if not values.get(field, "").strip():
+            raise ManualEntryError(field, f"falta el campo {label}")
+    return ManualJobInput(
+        company=values["company"],
+        role_title=values["role_title"],
+        description=values["description"],
+        url=values.get("url", ""),
+        brand_color=values.get("brand_color", ""),
+    )
+
+
+def format_agregar_message(job: ManualJobInput) -> str:
+    """Inverse of ``parse_agregar_text``; ``Descripcion`` is always last."""
+    lines = [f"Empresa: {job.company}", f"Rol: {job.role_title}"]
+    if job.url:
+        lines.append(f"URL: {job.url}")
+    if job.brand_color:
+        lines.append(f"Color: {job.brand_color}")
+    lines.append(f"Descripcion: {job.description}")
+    return "\n".join(lines)
 
 
 def telegram_available() -> bool:
@@ -102,6 +185,7 @@ class TelegramControlPlane:
         token: str,
         allowed_chat_id: str,
         application_factory: Optional[Callable[[str], Any]] = None,
+        run_tailor: Optional[Callable[[], Awaitable[Any]]] = None,
     ) -> None:
         self.db = db
         self.brain = brain
@@ -111,6 +195,12 @@ class TelegramControlPlane:
         self.allowed_chat_id = str(allowed_chat_id or "").strip()
         self._application_factory = application_factory or default_application_factory
         self.application: Any = None
+        self._run_tailor = run_tailor
+        self._background_tasks: set = set()
+
+    def set_run_tailor(self, run_tailor: Optional[Callable[[], Awaitable[Any]]]) -> None:
+        """Late-bind the Tailor trigger (the scheduler exists after the plane)."""
+        self._run_tailor = run_tailor
 
     def __repr__(self) -> str:  # never expose the token
         return "TelegramControlPlane(allowed_chat_id=%r)" % self.allowed_chat_id
@@ -185,6 +275,43 @@ class TelegramControlPlane:
         for item in items:
             await self.send_manual_apply_card(context, self._chat_id_of(update), item)
 
+    async def cmd_agregar(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        message = update.message
+        raw_text = getattr(message, "text", None) or ""
+        # Drop the command token ("/agregar" or "/agregar@botname"), keep the rest.
+        parts = raw_text.split(None, 1)
+        body = parts[1] if parts and parts[0].startswith("/") and len(parts) > 1 else (
+            "" if parts and parts[0].startswith("/") else raw_text
+        )
+        if not body.strip():
+            await message.reply_text(AGREGAR_HELP)
+            return
+        try:
+            job = parse_agregar_text(body)
+            result = await asyncio.to_thread(add_manual_job, self.db, job)
+        except ManualEntryError as exc:
+            await message.reply_text(f"{exc.reason} ({exc.field})\n\n{AGREGAR_HELP}")
+            return
+        if not result.created:
+            await message.reply_text(
+                f"Duplicada: ya existe la postulación #{result.app_id} "
+                f"(estado {result.existing_status}). No se creó nada."
+            )
+            return
+        await message.reply_text(f"Postulación #{result.app_id} creada (estado found).")
+        if self._run_tailor is not None:
+            task = asyncio.ensure_future(self._run_tailor_safely())
+            self._background_tasks.add(task)
+            task.add_done_callback(self._background_tasks.discard)
+
+    async def _run_tailor_safely(self) -> None:
+        try:
+            await self._run_tailor()
+        except Exception as exc:
+            logger.warning("Tailor run after /agregar failed: %s", type(exc).__name__)
+
     # -- cards -------------------------------------------------------------
     async def send_ready_to_submit_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -257,14 +384,18 @@ class TelegramControlPlane:
     async def send_draft_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-        reasons = json.loads(item.get("scout_reasons_json") or "[]")
+        reasons = json.loads(item.get("scout_reasons_json") or "[]") or []
         tailor_data = json.loads(item.get("tailor_json") or "{}")
+        if item.get("scout_score") is None:
+            origin_txt = "(Origen: manual)"
+        else:
+            origin_txt = f"(Score: {item.get('scout_score')}/100)"
         gaps = tailor_data.get("fit_analysis", {}).get("gaps", [])
         reasons_txt = "\n".join(f"  - {r}" for r in reasons[:3])
         gaps_txt = "\n".join(f"  - {g.get('requirement')}" for g in gaps) or "  Ninguno"
         pdf_name = artifact_path(item["pdf_path"]).name if item.get("pdf_path") else "N/A"
         text = (
-            f"*BORRADOR #{item['id']}* (Score: {item.get('scout_score')}/100)\n"
+            f"*BORRADOR #{item['id']}* {origin_txt}\n"
             f"*Puesto:* {item['role_title']}\n"
             f"*Empresa:* {item['company']}\n"
             f"*URL:* {item.get('url') or 'N/A'}\n\n"
@@ -461,6 +592,7 @@ class TelegramControlPlane:
         app.add_handler(CommandHandler("postular", self.cmd_postular))
         app.add_handler(CommandHandler("manual", self.cmd_manual))
         app.add_handler(CommandHandler("entrevistas", self.cmd_entrevistas))
+        app.add_handler(CommandHandler("agregar", self.cmd_agregar))
         app.add_handler(CallbackQueryHandler(self.handle_callback))
         self.application = app
         return app

@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from jobnews import config as config_module
 from jobnews.db import StaleStatusError, TrackerDB
+from jobnews.manual_entry import ManualEntryError, ManualJobInput, normalise_input
 from jobnews.models import StateTransitionError
 from jobnews.notifier import Notifier
 
@@ -55,6 +56,15 @@ class NotifyRequest(BaseModel):
     kind: Literal["ready_to_submit", "text", "login_needed"]
     ids: List[int] = []
     text: Optional[str] = Field(default=None, max_length=4000)
+
+
+class ManualJobRequest(BaseModel):
+    # Defaults are empty so missing fields surface as "field: reason" from normalise_input.
+    company: str = Field(default="", max_length=500)
+    role_title: str = Field(default="", max_length=500)
+    description: str = Field(default="", max_length=100_000)
+    url: str = Field(default="", max_length=2000)
+    brand_color: str = Field(default="", max_length=50)
 
 
 class StateValue(BaseModel):
@@ -124,6 +134,38 @@ def create_app(
     @app.get("/enrichment/pending")
     def pending_enrichment(limit: int = Query(10, ge=1, le=200)) -> List[Dict[str, Any]]:
         return db.get_pending_enrichment(limit)
+
+    @app.post("/applications/manual", status_code=201)
+    def add_manual(body: ManualJobRequest) -> Dict[str, Any]:
+        # Registered before /applications/{app_id}/... routes; re-validate, never trust the client.
+        try:
+            data = normalise_input(
+                ManualJobInput(
+                    company=body.company,
+                    role_title=body.role_title,
+                    description=body.description,
+                    url=body.url,
+                    brand_color=body.brand_color,
+                )
+            )
+        except ManualEntryError as exc:
+            raise HTTPException(status_code=422, detail=f"{exc.field}: {exc.reason}")
+        dedup_hash = db.compute_hash(data.company, data.role_title, data.url)
+        app_id = None
+        existing = db.find_by_hash(dedup_hash)
+        if existing is None:
+            app_id = db.insert_manual_job(
+                data.company, data.role_title, data.url, data.description, data.brand_color
+            )
+            if app_id is None:  # lost a race with an identical insert
+                existing = db.find_by_hash(dedup_hash)
+        if app_id is None:
+            if existing is None:
+                raise HTTPException(status_code=500, detail="manual insert failed")
+            raise HTTPException(
+                status_code=409, detail={"id": existing["id"], "status": existing["status"]}
+            )
+        return {"id": app_id, "status": "found"}
 
     @app.post("/applications/{app_id}/transition")
     def transition(app_id: int, body: TransitionRequest) -> Dict[str, Any]:

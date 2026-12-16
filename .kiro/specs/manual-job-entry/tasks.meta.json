@@ -1,0 +1,525 @@
+{
+  "pbtResults": {
+    "1.2 Write property test for normalisation": {
+      "status": "passed",
+      "lastRunTimestamp": 1797417557720
+    },
+    "2.3 Write property test for Tailor candidate selection": {
+      "status": "passed",
+      "lastRunTimestamp": 1797417647547
+    },
+    "3.2 Write property test for the created row shape": {
+      "status": "passed",
+      "lastRunTimestamp": 1797417691072
+    },
+    "3.4 Write property test for duplicates": {
+      "status": "passed",
+      "lastRunTimestamp": 1797417702189
+    },
+    "3.3 Write property test for rejected input": {
+      "status": "passed",
+      "lastRunTimestamp": 1797417703801
+    },
+    "6.2 Write property test for the parse/format round trip": {
+      "status": "passed",
+      "lastRunTimestamp": 1797417769663
+    },
+    "6.5 Write property test for unauthorized chats": {
+      "status": "passed",
+      "lastRunTimestamp": 1797417812199
+    }
+  },
+  "executionHistory": {
+    "1.1 Create `src/jobnews/manual_entry.py` with `ManualJobInput`, `ManualEntryError`, `ManualEntryResult`, `DuplicateJobError` and `normalise_input`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477205
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417484141
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417530320
+      }
+    ],
+    "1.2 Write property test for normalisation": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477237
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417534538
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417568924
+      }
+    ],
+    "2.1 Add `TrackerDB.insert_manual_job` and `TrackerDB.find_by_hash` in `src/jobnews/db.py`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477265
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417536741
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417569462
+      }
+    ],
+    "2.2 Update `get_tailor_candidates` so manual rows come first and are not counted against `limit`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477341
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417573426
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417607045
+      }
+    ],
+    "2.3 Write property test for Tailor candidate selection": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477372
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417610732
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417656063
+      }
+    ],
+    "2.4 Write unit test for atomic creation": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477400
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417612293
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417656512
+      }
+    ],
+    "3.1 Implement `add_manual_job(db, raw)` in `src/jobnews/manual_entry.py`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477433
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417614173
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417657378
+      }
+    ],
+    "3.2 Write property test for the created row shape": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477465
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417662420
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417712697
+      }
+    ],
+    "3.3 Write property test for rejected input": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477499
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417663645
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417713452
+      }
+    ],
+    "3.4 Write property test for duplicates": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477525
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417665538
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417714270
+      }
+    ],
+    "4. Checkpoint: local pipeline entry works": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477559
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417781440
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417861432
+      }
+    ],
+    "5.1 Add `POST /applications/manual` to `src/jobnews/sync_api.py`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477591
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417616291
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417657859
+      }
+    ],
+    "5.2 Add `RemoteTrackerDB.insert_manual_job` and `find_by_hash` handling in `src/jobnews/remote_db.py`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477625
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417667703
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417715046
+      }
+    ],
+    "5.3 Write unit tests for the endpoint and remote client": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477658
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417783374
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417862208
+      }
+    ],
+    "6.1 Add `AGREGAR_HELP`, `parse_agregar_text` and `format_agregar_message` to `src/jobnews/telegram_bot.py`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477695
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417618312
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417658592
+      }
+    ],
+    "6.2 Write property test for the parse/format round trip": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477776
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417723240
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417777369
+      }
+    ],
+    "6.3 Add `cmd_agregar`, register `CommandHandler(\"agregar\", ...)`, and add the optional `run_tailor` constructor argument": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477806
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417669694
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417715806
+      }
+    ],
+    "6.4 Fix the draft card for manual jobs in `send_draft_card` (`src/jobnews/telegram_bot.py`)": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477838
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417785463
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417863240
+      }
+    ],
+    "6.5 Write property test for unauthorized chats": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477867
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417787019
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417864039
+      }
+    ],
+    "6.6 Write unit tests for `cmd_agregar` replies and the manual draft card": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477898
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417868738
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417914026
+      }
+    ],
+    "7.1 Add mode `add` and options `--company`, `--title`, `--url`, `--description`, `--description-file` (`-` for stdin), `--brand-color`, `--tailor-now` in `src/jobnews/cli.py`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477930
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417789474
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417864840
+      }
+    ],
+    "7.2 Pass `run_tailor` to the control plane in `run_daemon` and `setup_telegram`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477958
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417870563
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417913248
+      }
+    ],
+    "7.3 Write unit tests for the CLI": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417477990
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417915720
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417962100
+      }
+    ],
+    "8. Checkpoint: all entry points work": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417478025
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797418006675
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797418032657
+      }
+    ],
+    "9.1 Write integration test for the full flow with the stub brain": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417478057
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417966250
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797418004696
+      }
+    ],
+    "9.2 Document the feature in `README.md` and `GUIA_PUESTA_EN_MARCHA.md`": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417478092
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417968113
+      },
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797418005568
+      }
+    ],
+    "1. Create the validation module": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417568998
+      }
+    ],
+    "2. Extend the tracker DB": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417656591
+      }
+    ],
+    "3. Implement the Manual Entry service": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417714318
+      }
+    ],
+    "5. Add the remote path for the worker role": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417862266
+      }
+    ],
+    "6. Add the Telegram `/agregar` command": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417914059
+      }
+    ],
+    "7. Add the CLI entry point and daemon wiring": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797417962152
+      }
+    ],
+    "9. Integration tests and documentation": [
+      {
+        "executionId": "3071839f-2fb0-4212-8666-0e5b7f4767f6",
+        "chatSessionId": "sess_880a081c-343f-46da-b625-27a0957ac151",
+        "timestamp": 1797418005641
+      }
+    ]
+  }
+}

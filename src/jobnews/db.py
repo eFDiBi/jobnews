@@ -401,10 +401,63 @@ class TrackerDB:
             conn.commit()
             return cur.lastrowid
 
+    def find_by_hash(self, dedup_hash: str) -> Optional[Dict[str, Any]]:
+        """Return the application row with this dedup_hash, or None."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM applications WHERE dedup_hash = ?", (dedup_hash,)).fetchone()
+            return dict(row) if row else None
+
+    def insert_manual_job(
+        self,
+        company: str,
+        role_title: str,
+        url: str,
+        raw_description: str,
+        brand_color: str = "",
+    ) -> Optional[int]:
+        """Insert a manually entered job as ``found`` plus its status_history row, atomically.
+
+        scout_score, scout_reasons_json, red_flags_json and enrichment_state stay NULL.
+        Returns None if the dedup_hash already exists (including a concurrent insert).
+        """
+        dedup_hash = self.compute_hash(company, role_title, url)
+        now = datetime.now(timezone.utc).isoformat()
+        conn = self._connect()
+        try:
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT INTO applications (
+                        dedup_hash, company, role_title, url, source, raw_description,
+                        status, brand_color, created_at, updated_at, enrichment_state
+                    ) VALUES (?, ?, ?, ?, 'manual', ?, 'found', ?, ?, ?, NULL)
+                    """,
+                    (dedup_hash, company, role_title, url, raw_description, brand_color or None, now, now),
+                )
+                app_id = cur.lastrowid
+                conn.execute(
+                    "INSERT INTO status_history (app_id, from_status, to_status, note, changed_at) "
+                    "VALUES (?, '', 'found', 'manual entry', ?)",
+                    (app_id, now),
+                )
+                conn.commit()
+                return app_id
+            except sqlite3.IntegrityError:
+                conn.rollback()
+                if self.find_by_hash(dedup_hash) is not None:
+                    return None
+                raise
+            except BaseException:
+                conn.rollback()
+                raise
+        finally:
+            conn.close()
+
     def get_by_status(self, status: str, limit: int = 10) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             cur = conn.execute(
-                "SELECT * FROM applications WHERE status = ? ORDER BY scout_score DESC, id ASC LIMIT ?",
+                "SELECT * FROM applications WHERE status = ? "
+                "ORDER BY (source = 'manual') DESC, scout_score DESC, id ASC LIMIT ?",
                 (status, limit),
             )
             return [dict(row) for row in cur.fetchall()]
@@ -560,8 +613,10 @@ class TrackerDB:
             return cur.rowcount > 0
 
     def get_tailor_candidates(self, limit: int, timeout_hours: float, now: datetime) -> List[Dict[str, Any]]:
-        """`found` applications Tailor may process, best score first.
+        """`found` applications Tailor may process.
 
+        Manual rows (source='manual') come first by id ascending and do not count
+        against `limit`. Other rows follow by best score, capped at `limit`.
         Applications with enrichment_state 'pending' younger than the timeout are held back.
         """
         if now.tzinfo is None:
@@ -569,15 +624,21 @@ class TrackerDB:
         timeout = timedelta(hours=timeout_hours)
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM applications WHERE status = 'found' ORDER BY scout_score DESC, id ASC"
+                "SELECT * FROM applications WHERE status = 'found' "
+                "ORDER BY (source = 'manual') DESC, "
+                "CASE WHEN source = 'manual' THEN id END ASC, "
+                "scout_score DESC, id ASC"
             ).fetchall()
-        result: List[Dict[str, Any]] = []
+        manual: List[Dict[str, Any]] = []
+        scored: List[Dict[str, Any]] = []
         for row in rows:
-            if tailor_eligible(row["enrichment_state"], _parse_ts(row["created_at"]), now, timeout):
-                result.append(dict(row))
-                if len(result) >= limit:
-                    break
-        return result
+            if not tailor_eligible(row["enrichment_state"], _parse_ts(row["created_at"]), now, timeout):
+                continue
+            if row["source"] == "manual":
+                manual.append(dict(row))
+            elif len(scored) < limit:
+                scored.append(dict(row))
+        return manual + scored
 
     def get_transition_history(self, app_id: int) -> List[Dict[str, str]]:
         with self._connect() as conn:

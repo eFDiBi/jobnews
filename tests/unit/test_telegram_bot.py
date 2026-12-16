@@ -270,8 +270,8 @@ def test_entrevistas_command(plane, db):
 def test_build_application_registers_handlers(plane):
     names = [getattr(h, "commands", None) for h in plane.application.handlers]
     flat = {c for n in names if n for c in n}
-    assert flat == {"status", "revisar", "postular", "manual", "entrevistas"}
-    assert len(plane.application.handlers) == 6
+    assert flat == {"status", "revisar", "postular", "manual", "entrevistas", "agregar"}
+    assert len(plane.application.handlers) == 7
 
 
 # ---------------------------------------------------------------- notifier
@@ -897,3 +897,105 @@ def test_manual_apply_card_and_manual_ok(plane, db):
     assert data == [f"viewdocs:{app_id}", f"manual_ok:{app_id}", f"discard:{app_id}"]
     assert db.update_status(app_id, "applied", "manual")
     assert db.get_by_id(app_id)["status"] == "applied"
+
+
+# ---------------------------------------------------------------- manual-job-entry 6.4: draft card origin
+def _draft_card_text(**overrides):
+    plane = telegram_bot.TelegramControlPlane(
+        None, None, {}, None, TOKEN, CHAT, application_factory=lambda token: FakeApplication()
+    )
+    bot = FakeBot()
+    item = {
+        "id": 7, "role_title": "Dev", "company": "Acme", "scout_score": None,
+        "url": None, "pdf_path": None, "scout_reasons_json": None, "tailor_json": "{}",
+    }
+    item.update(overrides)
+    run(plane.send_draft_card(bot, int(CHAT), item))
+    return bot.sent[0][1]["text"]
+
+
+def test_draft_card_manual_job_shows_origin_not_score():
+    """Requirements 4.4, 4.5: null score and null reasons render without error."""
+    text = _draft_card_text()
+    assert "Origen: manual" in text
+    assert "None" not in text
+    assert "Score" not in text
+
+
+def test_draft_card_scouted_job_keeps_score():
+    text = _draft_card_text(scout_score=85, scout_reasons_json='["buen fit"]')
+    assert "(Score: 85/100)" in text
+    assert "Origen" not in text
+    assert "buen fit" in text
+
+
+# ---------------------------------------------------------------- manual-job-entry 6.6: /agregar replies
+AGREGAR_BODY = "/agregar\nEmpresa: Acme\nRol: EM\nDescripcion: Lidera equipos de plataforma"
+
+
+def _agregar_plane(db, calls):
+    async def fake_tailor():
+        calls.append("tailor")
+
+    return telegram_bot.TelegramControlPlane(
+        db, None, {}, None, TOKEN, CHAT, run_tailor=fake_tailor,
+        application_factory=lambda token: FakeApplication(),
+    )
+
+
+def _agregar(plane, text):
+    upd = cmd_update(int(CHAT))
+    upd.message.text = text
+
+    async def go():
+        await plane.cmd_agregar(upd, types.SimpleNamespace())
+        # let the background Tailor task run before the loop closes
+        for _ in range(5):
+            await asyncio.sleep(0)
+
+    run(go())
+    return upd.message.replies
+
+
+def _app_count(db):
+    return len(db.get_by_status("found", limit=100))
+
+
+@pytest.mark.parametrize("text", ["/agregar", "/agregar   \n  ", "/agregar@jobbot"])
+def test_agregar_empty_input_replies_help_and_creates_nothing(db, text):
+    calls = []
+    replies = _agregar(_agregar_plane(db, calls), text)
+    assert replies == [telegram_bot.AGREGAR_HELP]
+    assert _app_count(db) == 0
+    assert calls == []
+
+
+def test_agregar_missing_field_names_field_and_includes_help(db):
+    calls = []
+    replies = _agregar(_agregar_plane(db, calls), "/agregar\nEmpresa: Acme\nRol: EM")
+    assert len(replies) == 1
+    assert "description" in replies[0]
+    assert replies[0].endswith(telegram_bot.AGREGAR_HELP)
+    assert _app_count(db) == 0
+    assert calls == []
+
+
+def test_agregar_success_replies_id_and_found_and_runs_tailor_once(db):
+    calls = []
+    replies = _agregar(_agregar_plane(db, calls), AGREGAR_BODY)
+    found = db.get_by_status("found", limit=10)
+    assert len(found) == 1
+    assert replies == [f"Postulación #{found[0]['id']} creada (estado found)."]
+    assert calls == ["tailor"]
+
+
+def test_agregar_duplicate_replies_existing_id_and_skips_tailor(db):
+    calls = []
+    plane = _agregar_plane(db, calls)
+    _agregar(plane, AGREGAR_BODY)
+    calls.clear()
+    replies = _agregar(plane, AGREGAR_BODY)
+    existing = db.get_by_status("found", limit=10)
+    assert len(existing) == 1
+    assert "Duplicada" in replies[0] and f"#{existing[0]['id']}" in replies[0]
+    assert calls == []

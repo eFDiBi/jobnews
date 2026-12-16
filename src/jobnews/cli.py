@@ -8,11 +8,12 @@ import json
 import logging
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 
 from jobnews import backtest as backtest_module
 from jobnews import backup as backup_module
@@ -39,7 +40,7 @@ from jobnews.roles import Role, agents_for_role, resolve_role, set_active_role
 
 logger = logging.getLogger(__name__)
 
-MODES = ("once", "daemon", "demo", "backtest", "login", "worker", "backup", "restore")
+MODES = ("once", "daemon", "demo", "backtest", "login", "worker", "backup", "restore", "add")
 # Modes added by the cloud-hybrid deployment.
 CLOUD_MODES = ("worker", "backup", "restore")
 
@@ -125,6 +126,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--enrich-top", type=int, default=0,
         help="In --mode backtest, read the full web description of the top N jobs with "
         "Playwright and rescore them (default: 0 = off).",
+    )
+    add = parser.add_argument_group("--mode add", "Manually add a job in the 'found' status.")
+    add.add_argument("--company", default=None, help="Company name (required).")
+    add.add_argument("--title", default=None, help="Role title (required).")
+    add.add_argument("--url", default="", help="Job URL (optional, http/https).")
+    desc = add.add_mutually_exclusive_group()
+    desc.add_argument("--description", default=None, help="Job description text.")
+    desc.add_argument(
+        "--description-file", default=None,
+        help="File with the job description; '-' reads standard input.",
+    )
+    add.add_argument("--brand-color", default="", help="Brand color as hex, e.g. #112233.")
+    add.add_argument(
+        "--tailor-now", action="store_true",
+        help="Run the Tailor agent right after the job is created.",
     )
     return parser
 
@@ -460,6 +476,7 @@ def setup_telegram(
     notifier: Optional[telegram_bot.TelegramNotifier],
     *,
     environ: Optional[Dict[str, str]] = None,
+    run_tailor: Optional[Callable[[], Awaitable[Any]]] = None,
 ) -> Optional[telegram_bot.TelegramControlPlane]:
     """Create the control plane from TELEGRAM_* env vars, or log why it is off.
 
@@ -483,7 +500,8 @@ def setup_telegram(
         logger.warning("Running daemon without Telegram: python-telegram-bot is not installed")
         return None
     plane = telegram_bot.TelegramControlPlane(
-        app.db, app.brain, app.cv_master, app.config, token, chat_id
+        app.db, app.brain, app.cv_master, app.config, token, chat_id,
+        run_tailor=run_tailor,
     )
     if notifier is not None:
         notifier.bind(plane)
@@ -501,6 +519,16 @@ async def run_daemon(app: App) -> None:
     scheduler.start()
     log_schedule(app.config, logger, scheduler)
     plane = getattr(app, "telegram", None)
+    tailor_lock = getattr(scheduler, "agent_locks", {}).get("tailor")
+    agents = getattr(app, "agents", None) or {}
+    if plane is not None and tailor_lock is not None and "tailor" in agents:
+
+        async def run_tailor() -> Any:
+            # Same lock as the scheduler: a manual trigger never overlaps a scheduled run.
+            async with tailor_lock:
+                return await agents["tailor"].run_safe()
+
+        plane.set_run_tailor(run_tailor)
     sync_api = None
     if getattr(app, "role", None) is Role.CLOUD and not app.dry_run:
         try:
@@ -725,6 +753,95 @@ async def run_worker_mode(args: argparse.Namespace) -> int:
     return 0
 
 
+def _read_add_description(args: argparse.Namespace) -> str:
+    if args.description is not None:
+        return args.description
+    if args.description_file == "-":
+        return sys.stdin.read()
+    return Path(args.description_file).read_text(encoding="utf-8")
+
+
+def _add_error(msg: str) -> int:
+    print(msg, file=sys.stderr)
+    return 1
+
+
+async def run_add_mode(args: argparse.Namespace) -> int:
+    """`--mode add`: create a `found` application from user-supplied data.
+
+    Only builds the full app (brain included) with --tailor-now. Exit 0 on
+    creation, 1 on rejection, duplicate or unreachable DB.
+    """
+    from jobnews.manual_entry import ManualEntryError, ManualJobInput, add_manual_job, normalise_input
+    from jobnews.remote_db import SyncUnavailableError
+
+    if not (args.company or "").strip():
+        return _add_error("Error: --company is required for --mode add")
+    if not (args.title or "").strip():
+        return _add_error("Error: --title is required for --mode add")
+    if args.description is None and args.description_file is None:
+        return _add_error("Error: one of --description or --description-file is required for --mode add")
+    try:
+        description = _read_add_description(args)
+    except (OSError, UnicodeDecodeError) as exc:
+        return _add_error(f"Error: cannot read description: {exc}")
+    raw = ManualJobInput(
+        company=args.company, role_title=args.title, description=description,
+        url=args.url or "", brand_color=args.brand_color or "",
+    )
+
+    role = _resolve_role_from_args(args)
+    worker = role is Role.WORKER
+    app: Optional[App] = None
+    try:
+        with contextlib.ExitStack() as stack:
+            if worker:
+                if args.dry_run:
+                    normalise_input(raw)  # validation only; the remote DB is never touched
+                    print("DRY-RUN: input is valid. Nothing was written.")
+                    return 0
+                from jobnews.remote_db import RemoteTrackerDB
+
+                config = load_config(Path(args.config))
+                token = os.environ.get("SYNC_TOKEN", "").strip()
+                if not config.sync_url or not token:
+                    return _add_error(
+                        "Error: worker role requires sync_url in config.yaml and SYNC_TOKEN"
+                    )
+                db: Any = RemoteTrackerDB(config.sync_url, token)
+            elif args.tailor_now:
+                app = build_app(
+                    args.config, simulate=args.simulate, dry_run=args.dry_run, role=role
+                )
+                stack.callback(app.close)
+                db = app.db
+            elif args.dry_run:
+                tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="jobnews_dryrun_")))
+                db = DryRunTrackerDB(config_module.DB_PATH, tmp)
+            else:
+                db = TrackerDB(config_module.DB_PATH)
+
+            result = await asyncio.to_thread(add_manual_job, db, raw)
+            if not result.created:
+                return _add_error(
+                    f"Duplicate: application {result.app_id} already exists "
+                    f"(status {result.existing_status})"
+                )
+            print(result.app_id)
+            if args.dry_run:
+                print("DRY-RUN: nothing was written to the real database.", file=sys.stderr)
+            if args.tailor_now:
+                if worker:
+                    print("Tailor runs in the cloud; the job will be tailored there.")
+                else:
+                    await app.agents["tailor"].run_safe()
+            return 0
+    except ManualEntryError as exc:
+        return _add_error(f"Rejected: {exc.reason} ({exc.field})" if exc.field else f"Rejected: {exc.reason}")
+    except (DatabaseError, SyncUnavailableError, sqlite3.Error) as exc:
+        return _add_error(f"Error: tracker database unavailable: {exc}")
+
+
 async def _dispatch(args: argparse.Namespace) -> int:
     if args.mode == "login":
         # Browser only: no brain, DB or Gmail are built.
@@ -744,6 +861,8 @@ async def _dispatch(args: argparse.Namespace) -> int:
         return backup_module.run_restore_cli(args.file, config_module.DB_PATH)
     if args.mode == "worker":
         return await run_worker_mode(args)
+    if args.mode == "add":
+        return await run_add_mode(args)
     role = _resolve_role_from_args(args)
     if role is Role.CLOUD:
         check_cloud_secret_perms()

@@ -192,6 +192,7 @@ Punto de entrada principal: `python -m jobnews ...` (desde la raíz del repo, co
 | `demo` | Corre el pipeline completo una vez con 2 ofertas de ejemplo. **Es el modo por defecto** si no pasás `--mode`. |
 | `backtest` | Lee alertas históricas de Gmail, las puntúa y muestra una tabla (empresa, puesto, score, decisión). Es de solo lectura sobre `tracker.db`. Requiere `backtest_gmail_query` bajo `agents.scout` en `config.yaml`. Guarda un reporte Markdown en `output_applications/`, salvo con `--dry-run`. |
 | `login` | Abre el navegador para iniciar sesión en LinkedIn (ver 3.3). |
+| `add` | Carga a mano una oferta en estado `found`, sin pasar por Scout (ver "Cargar una oferta a mano"). |
 
 | Flag | Qué hace |
 |---|---|
@@ -201,6 +202,11 @@ Punto de entrada principal: `python -m jobnews ...` (desde la raíz del repo, co
 | `--config RUTA` | Usa otro `config.yaml`. |
 | `--max-emails N` | Solo `backtest`: máximo de mails de alertas a leer (por defecto 25). |
 | `--enrich-top N` | Solo `backtest`: lee con Playwright la descripción web completa de las N mejores ofertas y las vuelve a puntuar (por defecto 0 = desactivado). |
+| `--company`, `--title` | Solo `add`: empresa y puesto (obligatorios). |
+| `--description TEXTO` / `--description-file RUTA` | Solo `add`: descripción de la oferta, en línea o desde un archivo (`-` lee la entrada estándar). Es obligatorio uno de los dos y no se pueden usar juntos. |
+| `--url URL` | Solo `add`: URL de la oferta (opcional, `http` o `https`). |
+| `--brand-color HEX` | Solo `add`: color de marca en hexadecimal, por ejemplo `#112233` (opcional). |
+| `--tailor-now` | Solo `add`: corre Tailor apenas se crea la oferta. |
 
 Ejemplos:
 ```bash
@@ -236,6 +242,7 @@ Solo se atiende el chat configurado en `TELEGRAM_CHAT_ID`; cualquier otro chat s
 | `/revisar` | Muestra hasta 5 borradores en estado `drafted`, cada uno con puntaje, por qué encaja y gaps detectados. |
 | `/postular` | Muestra hasta 5 formularios en estado `ready_to_submit` esperando tu confirmación (con captura de pantalla si existe). |
 | `/entrevistas` | Muestra hasta 5 dossiers de entrevista en estado `prep_ready`. |
+| `/agregar` | Carga a mano una oferta (ver "Cargar una oferta a mano"). Sin texto, responde con la plantilla. |
 
 Botones de aprobación:
 
@@ -243,6 +250,45 @@ Botones de aprobación:
 * En cada pre-envío (`/postular`): **OK Final — Marcar Enviada (applied)** y **Revisar Manual (needs_human)**.
 
 Si la transición no está permitida desde el estado actual, el bot responde que no se pudo aplicar la acción y no cambia nada.
+
+---
+
+## Cargar una oferta a mano
+
+Si encontraste una oferta por fuera de las alertas, podés cargarla directo. Queda en estado `found` con origen `manual`, sin puntaje de Scout y sin enriquecimiento. Tailor la toma antes que las ofertas de Scout y no cuenta contra `max_daily_drafts`. Desde ahí sigue el flujo normal (borrador, aprobación, Apply, etc.). Si ya existe una oferta con la misma empresa, puesto y URL, no se crea nada y se informa su id y estado.
+
+### Desde Telegram: `/agregar`
+
+Mandá un solo mensaje con este formato:
+
+```
+/agregar
+Empresa: Acme
+Rol: Engineering Manager
+URL: https://acme.com/jobs/1
+Color: #112233
+Descripcion: Buscamos un EM para liderar un equipo de 8 personas.
+Requisitos: 5+ años de experiencia...
+```
+
+* `Empresa`, `Rol` y `Descripcion` son obligatorios. `URL` y `Color` son opcionales.
+* Las claves no distinguen mayúsculas ni acentos (`Descripción` y `descripcion` valen igual).
+* `Descripcion` va **al final**: toma el texto de su línea y todas las líneas siguientes, sin terminador.
+* Si mandás `/agregar` sin nada más, el bot responde con la plantilla para copiar. Si falta un campo obligatorio, responde con el error y la plantilla.
+* Al crearse la oferta, el bot lanza Tailor en segundo plano y te llega el borrador con el aviso habitual.
+
+### Desde la terminal: `--mode add`
+
+Desde la raíz del repo, con el entorno virtual activo:
+```bash
+python -m jobnews --mode add --company "Acme" --title "Engineering Manager" \
+  --url https://acme.com/jobs/1 --description-file descripcion.txt
+cat descripcion.txt | python -m jobnews --mode add --company "Acme" --title "EM" --description-file -
+python -m jobnews --mode add --company "Acme" --title "EM" --description "Texto" --tailor-now
+```
+Sin `--tailor-now` no hace falta `GEMINI_API_KEY`. Con `--dry-run` se valida y se chequea el duplicado sin escribir en la base real. Código de salida: 0 si se creó la oferta; 1 si hubo un error de validación, un duplicado o la base no está disponible.
+
+> **Rol `worker`:** la oferta se envía a la API de sincronización y **Tailor la procesa el proceso cloud** en su próxima corrida. Con `--tailor-now` el comando solo avisa que Tailor corre en la nube y termina con código 0.
 
 ---
 

@@ -24,6 +24,7 @@ import httpx
 from jobnews import config as config_module
 from jobnews.backoff import backoff_delay
 from jobnews.db import StaleStatusError
+from jobnews.manual_entry import DuplicateJobError, ManualEntryError
 from jobnews.models import StateTransitionError
 from jobnews.notifier import Item, Notifier
 
@@ -197,6 +198,48 @@ class RemoteTrackerDB:
             raise StaleStatusError(app_id, "pending", actual)
         raise self._t.unexpected(resp, "save_enrichment")
 
+    def insert_manual_job(
+        self,
+        company: str,
+        role_title: str,
+        url: str,
+        raw_description: str,
+        brand_color: str = "",
+    ) -> Optional[int]:
+        """Create a manual ``found`` application through the Sync API and return its id.
+
+        Raises DuplicateJobError (409, with id and status), ManualEntryError (422) or
+        SyncUnavailableError. The POST is never resent once the request may have reached the server.
+        """
+        resp = self._t.request(
+            "POST",
+            "/applications/manual",
+            json={
+                "company": company,
+                "role_title": role_title,
+                "description": raw_description,
+                "url": url,
+                "brand_color": brand_color,
+            },
+        )
+        if resp.status_code == 201:
+            try:
+                return int(resp.json()["id"])
+            except (ValueError, KeyError, TypeError) as exc:
+                raise self._t.unexpected(resp, "insert_manual_job") from exc
+        detail = self._t.detail(resp)
+        if resp.status_code == 409:
+            if isinstance(detail, dict) and detail.get("id") is not None and detail.get("status"):
+                raise DuplicateJobError(int(detail["id"]), str(detail["status"]))
+            raise self._t.unexpected(resp, "insert_manual_job")
+        if resp.status_code == 422:
+            text = detail if isinstance(detail, str) else ""
+            field, sep, reason = text.partition(": ")
+            if not sep:
+                field, reason = "", text or "invalid request"
+            raise ManualEntryError(field, reason)
+        raise self._t.unexpected(resp, "insert_manual_job")
+
     # ----- agent state --------------------------------------------------
     def get_state(self, key: str) -> Optional[str]:
         return self._t.json("GET", f"/state/{key}", "get_state").get("value")
@@ -352,6 +395,10 @@ class ReadOnlyRemoteTrackerDB(RemoteTrackerDB):
 
     def save_enrichment(self, *args: Any, **kwargs: Any) -> None:
         raise self._reject("save_enrichment")
+
+    def insert_manual_job(self, *args: Any, **kwargs: Any) -> Optional[int]:
+        """Dry-run clients never create applications."""
+        raise self._reject("insert_manual_job")
 
     def set_state(self, *args: Any, **kwargs: Any) -> None:
         raise self._reject("set_state")
