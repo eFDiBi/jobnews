@@ -84,6 +84,10 @@ sudo -u "$APP_USER" "$PYTHON_BIN" -m venv "$APP_DIR/.venv"
 sudo -u "$APP_USER" "$APP_DIR/.venv/bin/pip" install --upgrade pip
 (cd "$APP_DIR" && sudo -u "$APP_USER" "$APP_DIR/.venv/bin/pip" install -e ".[cloud]")
 
+echo "==> Checking WeasyPrint imports"
+sudo -u "$APP_USER" "$APP_DIR/.venv/bin/python" -c "import weasyprint" \
+  || { echo "WeasyPrint could not load its system libraries (pango). Check the apt packages above." >&2; exit 1; }
+
 echo "==> Installing configuration and service"
 if [[ ! -f "$ENV_FILE" ]]; then
   install -o root -g root -m 600 "$APP_DIR/deploy/jobnews.env.example" "$ENV_FILE"

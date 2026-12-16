@@ -460,6 +460,7 @@ Proveedor principal: Oracle Cloud Always Free. Alternativa: Google Cloud `e2-mic
    * instala Python 3.12 o superior, `rclone`, Tailscale y las librerías de PDF;
    * crea el usuario de sistema `jobnews` y un swap de 1 GB si la VM tiene poca RAM;
    * copia el código a `/opt/jobnews`, arma el entorno virtual con `pip install -e ".[cloud]"` y registra el servicio `jobnews-daemon`;
+   * comprueba que WeasyPrint puede cargar las librerías de PDF (aparece `==> Checking WeasyPrint imports`). Si falla, el script se detiene con `WeasyPrint could not load its system libraries (pango)`: revisá los mensajes de `apt` anteriores y volvé a correrlo;
    * no instala Playwright: la nube nunca abre el navegador de LinkedIn.
 
    Si la distribución no trae Python 3.12, en Ubuntu agrega el PPA deadsnakes y en Debian 13 usa el Python 3.13 del sistema.
