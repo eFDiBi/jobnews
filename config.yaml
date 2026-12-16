@@ -33,4 +33,6 @@ models:
   fast: "gemini-3.5-flash-lite"
   reasoning: "gemini-3.5-flash-lite"
 
+cost_ceiling_usd: 1
+
 sync_url: "http://100.74.37.87:8765"

@@ -592,7 +592,37 @@ Proveedor principal: Oracle Cloud Always Free. Alternativa: Google Cloud `e2-mic
 
    Verificación: en el log no aparece `Running daemon without Telegram` ni errores de permisos de archivos secretos. Salí del log con Ctrl+C.
 
-> **Atención:** no dejes corriendo `--mode daemon` en la Mac mientras la nube esté activa. Los dos procesarían las mismas ofertas y competirían por el bot de Telegram.
+> **Atención:** no dejes corriendo `--mode daemon` en la Mac mientras la nube esté activa. Los dos procesarían las mismas ofertas y competirían por el bot de Telegram. Comprobalo y paralo así:
+
+4. `[Mac]` Comprobá que no hay un daemon local.
+
+   Dónde: [Mac] cualquier carpeta
+
+   ```bash
+   pgrep -fl 'jobnews.*--mode[ =]daemon' || echo "sin daemon local"
+   ```
+
+   Verificación: si no hay ninguno, ves `sin daemon local`. Si hay uno, ves una línea que empieza con un número (el PID) y el comando.
+
+5. `[Mac]` Si hay un daemon local, pararlo.
+
+   Dónde: [Mac] cualquier carpeta
+
+   ```bash
+   pkill -f 'jobnews.*--mode[ =]daemon' || echo "no estaba corriendo"
+   ```
+
+   Si lo habías arrancado en una terminal abierta, también podés pararlo con Ctrl+C en esa terminal.
+
+6. `[Mac]` Volvé a comprobar.
+
+   Dónde: [Mac] cualquier carpeta
+
+   ```bash
+   pgrep -fl 'jobnews.*--mode[ =]daemon' || echo "sin daemon local"
+   ```
+
+   Verificación: ves `sin daemon local`.
 
 #### 2.2.5 Instalar el Worker en la Mac
 
