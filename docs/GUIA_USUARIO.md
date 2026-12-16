@@ -664,7 +664,7 @@ El Worker corre un ciclo de 60 segundos: latido a la VM cada 60 s, Apply cada 5 
    cp deploy/com.jobnews.worker.plist ~/Library/LaunchAgents/
    ```
 
-5. `[Mac]` Editá el plist (`open -e ~/Library/LaunchAgents/com.jobnews.worker.plist`). Reemplazá `/Users/YOURUSER` por tu usuario en `ProgramArguments` y en `WorkingDirectory`, de modo que apunten a tu `.venv` y a la raíz del repo. Completá `SYNC_TOKEN` y `GEMINI_API_KEY`.
+5. `[Mac]` Editá el plist (`open -e ~/Library/LaunchAgents/com.jobnews.worker.plist`). Reemplazá `/Users/YOURUSER` por tu usuario en `ProgramArguments` y en `WorkingDirectory`, de modo que apunten a tu `.venv` y a la raíz del repo. Completá `SYNC_TOKEN` y `GEMINI_API_KEY`. Dejá también `DYLD_FALLBACK_LIBRARY_PATH` en `/opt/homebrew/lib` (en una Mac Intel, cambialo por `/usr/local/lib`). El launch agent no lee `~/.zshrc`, así que sin esta línea el Worker falla al importar WeasyPrint con `cannot load library 'libgobject-2.0-0'`.
 
 6. `[Mac]` El plist ahora contiene secretos. Dejalo legible solo para vos.
 
@@ -1701,7 +1701,7 @@ Buscá el mensaje exacto o el síntoma en la primera columna. Los mensajes de la
 
 | Síntoma | Causa | Solución |
 |---|---|---|
-| `cannot load library 'libgobject-2.0-0'` (Mac) | Las librerías de PDF están en Homebrew, pero Python no las encuentra | Corré `brew install pango` y agregá `DYLD_FALLBACK_LIBRARY_PATH` a `~/.zshrc` como en [2.1.1](#211-instalar-el-programa). Abrí una terminal nueva |
+| `cannot load library 'libgobject-2.0-0'` (Mac) | Las librerías de PDF están en Homebrew, pero Python no las encuentra | Corré `brew install pango` y agregá `DYLD_FALLBACK_LIBRARY_PATH` a `~/.zshrc` como en [2.1.1](#211-instalar-el-programa). Abrí una terminal nueva. Si el error sale en `/tmp/jobnews-worker.log` (Worker), el launch agent no lee `~/.zshrc`: agregá `DYLD_FALLBACK_LIBRARY_PATH` (`/opt/homebrew/lib`, o `/usr/local/lib` en Mac Intel) en `EnvironmentVariables` de `~/Library/LaunchAgents/com.jobnews.worker.plist`, y recargalo con `launchctl bootout gui/$(id -u)/com.jobnews.worker` y `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.jobnews.worker.plist` |
 | `No module named jobnews` o `ModuleNotFoundError: No module named 'pydantic'` | El entorno virtual no está activo | Andá a la raíz del repo y corré `source .venv/bin/activate`. El prompt tiene que empezar con `(.venv)` |
 | `can't open file '.../job_agents_phase2.py': [Errno 2] No such file or directory` | Corriste el atajo con ruta relativa desde una carpeta que no es la raíz del repo | Usá `python -m jobnews` desde cualquier carpeta, o andá a la raíz del repo |
 | `Error: GEMINI_API_KEY environment variable is not set (required for --mode once). Export it, or use --simulate to run with the stub brain.` (el modo puede ser `once`, `daemon` o `worker`) | Falta exportar la clave en esta terminal | Exportala como en [2.1.3](#213-variables-de-entorno) ([GEMINI_API_KEY](GUIA_CONFIGURACION.md#gemini_api_key)), o agregá `--simulate` para probar sin Gemini |

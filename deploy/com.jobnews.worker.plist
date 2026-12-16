@@ -24,6 +24,10 @@
         <string>change-me-long-random-string</string>
         <key>GEMINI_API_KEY</key>
         <string></string>
+        <!-- launchd does not read ~/.zshrc. WeasyPrint needs Homebrew libs (pango).
+             Apple Silicon: /opt/homebrew/lib. Intel Mac: /usr/local/lib. -->
+        <key>DYLD_FALLBACK_LIBRARY_PATH</key>
+        <string>/opt/homebrew/lib</string>
     </dict>
     <key>RunAtLoad</key>
     <true/>
