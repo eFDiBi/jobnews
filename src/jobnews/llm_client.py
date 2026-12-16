@@ -12,7 +12,7 @@ try:
 except ImportError:  # tenacity not installed
     TenacityRetryError = Exception  # type: ignore[assignment,misc]
 
-from jobnews.config import AppConfig, DEFAULT_BRAND_COLOR
+from jobnews.config import AppConfig, DEFAULT_BRAND_COLOR, build_cascade_chain
 from jobnews.models import (
     ApplyFormPlan,
     BatchScoutEvaluationResponse,
@@ -41,6 +41,20 @@ except ImportError:
 logger = logging.getLogger(__name__)
 
 
+def _classify_error(exc: BaseException) -> str:
+    """Map an API exception to 'billing', 'quota', 'unavailable', 'not_found' or 'other'."""
+    err_str = str(exc)
+    if "402" in err_str or "prepayment credits" in err_str.lower():
+        return "billing"
+    if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+        return "quota"
+    if "503" in err_str or "UNAVAILABLE" in err_str:
+        return "unavailable"
+    if "404" in err_str or "NOT_FOUND" in err_str:
+        return "not_found"
+    return "other"
+
+
 class GeminiBrain:
     """Wrapper sobre google-genai con control de RPM, reintentos con fallback ante 429/503."""
 
@@ -53,6 +67,7 @@ class GeminiBrain:
         self.fast_model = config.models.fast
         self.reasoning_model = config.models.reasoning
         self.fallback_model = config.models.fallback
+        self.cascade = config.models.cascade
         self.min_interval = config.models.min_seconds_between_calls
         self._last_call_ts = 0.0
 
@@ -70,69 +85,92 @@ class GeminiBrain:
         try:
             self.client = genai.Client(api_key=self.api_key)
             logger.info(
-                "Cliente Gemini API conectado (principal: %s, fallback: %s, pacing: %.1fs).",
+                "Cliente Gemini API conectado (principal: %s, fallback: %s, cascade: %s, pacing: %.1fs).",
                 self.fast_model,
                 self.fallback_model,
+                ", ".join(self.cascade),
                 self.min_interval,
             )
         except Exception as exc:
             raise ValueError(f"Error inicializando Gemini Client: {exc}") from exc
 
     def _generate_with_retry(self, model: str, contents: str, config_obj: Any, max_retries: int = 4) -> Any:
-        """Respeta el límite de 15 RPM del Free Tier y alterna al modelo fallback si el principal devuelve 503."""
-        active_model = model
-        for attempt in range(1, max_retries + 1):
-            elapsed = time.monotonic() - self._last_call_ts
-            if elapsed < self.min_interval:
-                time.sleep(self.min_interval - elapsed)
+        """Respeta el RPM del Free Tier y recorre la Cascade_Chain.
 
-            try:
-                self._last_call_ts = time.monotonic()
-                response = self.client.models.generate_content(
-                    model=active_model,
-                    contents=contents,
-                    config=config_obj,
+        429/404 pasan al siguiente modelo sin dormir; 503 reintenta el mismo modelo
+        una vez (``8.0 * attempt`` s) y luego avanza; 402 y otros errores se propagan.
+        """
+        chain = build_cascade_chain(model, self.cascade, self.fallback_model or "")
+        per_model_attempts = max(1, min(max_retries, 2))
+        failures: List[str] = []
+        last_exc: Exception | None = None
+
+        for idx, active_model in enumerate(chain):
+            if idx > 0:
+                logger.warning(
+                    "[Gemini-Cascade] Cambiando de '%s' a '%s' (%s).",
+                    chain[idx - 1],
+                    active_model,
+                    failures[-1] if failures else "error",
                 )
-                self.ok_calls += 1
-                return response
-            except Exception as exc:
-                err_str = str(exc)
-                is_billing = "402" in err_str or "prepayment credits" in err_str.lower()
-                if is_billing:
-                    # Depleted prepaid credits: retrying cannot help, so fail fast.
-                    self.quota_errors += 1
-                    logger.error(
-                        "[Gemini-Billing] Prepayment credits depleted (HTTP 402) on '%s'; "
-                        "top up at https://aistudio.google.com/projects. Work skipped until the next run",
-                        active_model,
+            for attempt in range(1, per_model_attempts + 1):
+                elapsed = time.monotonic() - self._last_call_ts
+                if elapsed < self.min_interval:
+                    time.sleep(self.min_interval - elapsed)
+                try:
+                    self._last_call_ts = time.monotonic()
+                    response = self.client.models.generate_content(
+                        model=active_model,
+                        contents=contents,
+                        config=config_obj,
                     )
-                    raise
-                is_rate_limit = "429" in err_str or "RESOURCE_EXHAUSTED" in err_str
-                is_unavailable = "503" in err_str or "UNAVAILABLE" in err_str
-                if (is_rate_limit or is_unavailable) and attempt < max_retries:
-                    if is_unavailable and attempt >= 2 and self.fallback_model and active_model != self.fallback_model:
-                        logger.warning(
-                            "[Gemini-Fallback] '%s' saturado (503). Cambiando a modelo fallback '%s'...",
+                except Exception as exc:
+                    last_exc = exc
+                    kind = _classify_error(exc)
+                    if kind == "billing":
+                        self.quota_errors += 1
+                        logger.error(
+                            "[Gemini-Billing] Prepayment credits depleted (HTTP 402) on '%s'; "
+                            "top up at https://aistudio.google.com/projects. Work skipped until the next run",
                             active_model,
-                            self.fallback_model,
                         )
-                        active_model = self.fallback_model
-                    match = re.search(r"retry in (\d+(?:\.\d+)?)s", err_str, flags=re.I)
-                    wait_sec = (float(match.group(1)) + 2.0) if match else (38.0 if is_rate_limit else 8.0 * attempt)
-                    logger.warning(
-                        "[Gemini-RateLimit] %s en '%s' (intento %d/%d). Esperando %.1fs...",
-                        "Cuota 429" if is_rate_limit else "Servidor ocupado 503",
-                        active_model,
-                        attempt,
-                        max_retries,
-                        wait_sec,
-                    )
-                    time.sleep(wait_sec)
-                    continue
-                if is_rate_limit:
-                    self.quota_errors += 1
-                    logger.error("[Gemini-Quota] Free-tier quota exhausted on '%s'; work skipped until the next run", active_model)
-                raise
+                        raise
+                    if kind == "unavailable":
+                        if attempt < per_model_attempts:
+                            wait_sec = 8.0 * attempt
+                            logger.warning(
+                                "[Gemini-RateLimit] Servidor ocupado 503 en '%s' (intento %d/%d). Esperando %.1fs...",
+                                active_model,
+                                attempt,
+                                per_model_attempts,
+                                wait_sec,
+                            )
+                            time.sleep(wait_sec)
+                            continue
+                        failures.append("unavailable")
+                        break
+                    if kind == "quota":
+                        failures.append("quota")
+                        break
+                    if kind == "not_found":
+                        logger.warning("[Gemini-Cascade] Modelo '%s' no encontrado (404).", active_model)
+                        failures.append("not_found")
+                        break
+                    raise
+                self.ok_calls += 1
+                if active_model != model:
+                    logger.info("[Gemini-Cascade] Respondió '%s' (solicitado: '%s').", active_model, model)
+                return response
+
+        if failures and all(f == "quota" for f in failures):
+            self.quota_errors += 1
+            logger.error(
+                "[Gemini-Quota] Free-tier quota exhausted on all cascade models (%s); work skipped until the next run",
+                ", ".join(chain),
+            )
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("Cascade_Chain is empty; no model available to call.")
 
     def parse_job_alert_email(self, email_data: Dict[str, str]) -> List[ExtractedJobPosting]:
         """Extrae una o múltiples vacantes desde el cuerpo de un correo de alerta (LinkedIn, Get on Board, etc.)."""
@@ -476,6 +514,7 @@ class StubGeminiBrain(GeminiBrain):
         self.fast_model = config.models.fast
         self.reasoning_model = config.models.reasoning
         self.fallback_model = config.models.fallback
+        self.cascade = config.models.cascade
         self.min_interval = config.models.min_seconds_between_calls
         self._last_call_ts = 0.0
         logger.info("StubGeminiBrain: ejecutando en modo simulación determinística.")

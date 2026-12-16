@@ -1,0 +1,302 @@
+{
+  "pbtResults": {
+    "1.5 Write property test for Property 2: Chain ordering and uniqueness": {
+      "status": "passed",
+      "lastRunTimestamp": 1797437338249
+    },
+    "1.4 Write property test for Property 1: Chain excludes blocked models": {
+      "status": "passed",
+      "lastRunTimestamp": 1797437341327
+    },
+    "1.6 Write property test for Property 3: Config strips blocked entries": {
+      "status": "passed",
+      "lastRunTimestamp": 1797437341612
+    },
+    "3.4 Write property test for Property 4: First success wins and each model is tried once on quota errors": {
+      "status": "passed",
+      "lastRunTimestamp": 1797437481365
+    },
+    "3.5 Write property test for Property 5: Pacing across models": {
+      "status": "passed",
+      "lastRunTimestamp": 1797437490046
+    }
+  },
+  "executionHistory": {
+    "1.1 Add `FREE_TIER_CASCADE`, `BLOCKED_MODELS` and the `cascade` field to `ModelsConfig` in `src/jobnews/config.py`": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217718
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437224069
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437274566
+      }
+    ],
+    "1.2 Add the pure function `build_cascade_chain(requested, cascade, fallback)` in `src/jobnews/config.py`": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217753
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437277986
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437305063
+      }
+    ],
+    "1.3 Write example tests for defaults, missing `cascade` key, custom cascade and blank entry in `tests/unit/test_config.py`": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217797
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437309429
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437403993
+      }
+    ],
+    "1.4 Write property test for Property 1: Chain excludes blocked models": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217866
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437311704
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437404740
+      }
+    ],
+    "1.5 Write property test for Property 2: Chain ordering and uniqueness": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217897
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437313526
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437405507
+      }
+    ],
+    "1.6 Write property test for Property 3: Config strips blocked entries": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217931
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437315123
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437406030
+      }
+    ],
+    "2. Checkpoint - config layer": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217964
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437409837
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437442385
+      }
+    ],
+    "3.1 Add `_classify_error` helper and rewrite `GeminiBrain._generate_with_retry` in `src/jobnews/llm_client.py` to iterate over the Cascade_Chain": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437217997
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437318391
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437406770
+      }
+    ],
+    "3.2 Store `self.cascade` in `GeminiBrain.__init__` and `StubGeminiBrain.__init__`, and include the cascade in the connection log line": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437218030
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437411380
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437442186
+      }
+    ],
+    "3.3 Write example tests with a fake client for 404, 503, 402, other errors, all-429 accounting and Stub construction in `tests/unit/test_llm_client_cascade.py`": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437218063
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437446402
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437500656
+      }
+    ],
+    "3.4 Write property test for Property 4: First success wins and each model is tried once on quota errors": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437218096
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437448791
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437499016
+      }
+    ],
+    "3.5 Write property test for Property 5: Pacing across models": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437218129
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437450670
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437501421
+      }
+    ],
+    "4.1 Document `models.cascade`, the default list, excluded models and `models.fallback` interaction in `docs/GUIA_CONFIGURACION.md`": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437218162
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437452009
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437499867
+      }
+    ],
+    "4.2 Add `[Gemini-Cascade]` messages to the troubleshooting table in `docs/GUIA_USUARIO.md`": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437218192
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437453616
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437501986
+      }
+    ],
+    "5. Final checkpoint": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437218224
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437504683
+      },
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437533875
+      }
+    ],
+    "1. Add cascade configuration": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437406084
+      }
+    ],
+    "3. Implement cascade retry loop": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437501513
+      }
+    ],
+    "4. Update documentation": [
+      {
+        "executionId": "be1f8b16-3922-47bb-bbfd-c933ba8b6997",
+        "chatSessionId": "sess_8abe3ec6-9f15-4b15-ade9-96da53368aa1",
+        "timestamp": 1797437502019
+      }
+    ]
+  }
+}

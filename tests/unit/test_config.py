@@ -137,3 +137,64 @@ class TestAppConfigValid:
         assert cfg.timezone == "America/Argentina/Buenos_Aires"
         assert cfg.min_score == 50
         assert "scout" in cfg.agents
+
+
+# ---------------------------------------------------------------------------
+# Free-tier model cascade (Requirements 1.1, 1.3, 1.4, 2.2)
+# ---------------------------------------------------------------------------
+
+EXPECTED_DEFAULT_CASCADE = [
+    "gemini-4-hydrogen",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+    "gemini-3-flash-preview",
+    "gemma-4-31b-it",
+    "gemma-4-26b-a4b-it",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+]
+
+
+class TestModelsCascade:
+    def test_default_cascade_is_free_tier_list_in_rank_order(self):
+        """Default cascade holds the eight Free Tier models in rank order (Req 1.1)."""
+        cfg = ModelsConfig(fast="gemini-flash", reasoning="gemini-pro")
+        assert cfg.cascade == EXPECTED_DEFAULT_CASCADE
+
+    def test_default_cascade_is_not_shared_between_instances(self):
+        """Mutating one instance's default cascade must not affect another."""
+        a = ModelsConfig(fast="f", reasoning="r")
+        b = ModelsConfig(fast="f", reasoning="r")
+        a.cascade.append("extra")
+        assert b.cascade == EXPECTED_DEFAULT_CASCADE
+
+    def test_loaded_yaml_without_cascade_key_uses_default(self, tmp_path):
+        """A config.yaml whose models section has no cascade key gets the default (Req 1.3)."""
+        from jobnews.config import load_config
+
+        path = tmp_path / "config.yaml"
+        path.write_text(
+            "timezone: UTC\n"
+            "agents: {}\n"
+            "models:\n"
+            "  fast: gemini-flash\n"
+            "  reasoning: gemini-pro\n"
+        )
+        cfg = load_config(path)
+        assert cfg.models.cascade == EXPECTED_DEFAULT_CASCADE
+
+    def test_custom_cascade_is_used_in_given_order(self):
+        """A custom cascade replaces the default and keeps its order (Req 1.4)."""
+        custom = ["gemma-4-31b-it", "gemini-3.8-flash"]
+        cfg = ModelsConfig(fast="f", reasoning="r", cascade=custom)
+        assert cfg.cascade == custom
+
+    def test_blank_cascade_entry_raises(self):
+        """An empty cascade entry is rejected at load (Req 2.2)."""
+        with pytest.raises(ValidationError):
+            ModelsConfig(fast="f", reasoning="r", cascade=["gemini-3.8-flash", ""])
+
+    def test_whitespace_only_cascade_entry_raises(self):
+        """A whitespace-only cascade entry is rejected at load (Req 2.2)."""
+        with pytest.raises(ValidationError):
+            ModelsConfig(fast="f", reasoning="r", cascade=["   "])

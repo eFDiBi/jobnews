@@ -1,9 +1,12 @@
 """Load, validate, and expose AppConfig; define all path constants."""
 
+import logging
 import os
 from pathlib import Path
-from typing import Dict, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, field_validator
+from typing import Dict, List, Literal, Optional, Sequence
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Root of the repository (two levels up from this file: src/jobnews/config.py)
@@ -52,6 +55,39 @@ GOOGLE_SCOPES: list[str] = [
 ]
 
 
+# Free Tier models in rank order (default for models.cascade).
+FREE_TIER_CASCADE: List[str] = [
+    "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash",
+    "gemini-3-flash-preview", "gemma-4-31b-it", "gemma-4-26b-a4b-it",
+    "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+]
+
+# Models the Free Tier does not serve (limit 0); never part of a cascade.
+BLOCKED_MODELS: frozenset[str] = frozenset({
+    "gemini-4-carbon", "gemini-4-neon",
+    "gemini-3.1-pro-preview", "gemini-3.7-flash",
+})
+
+
+def build_cascade_chain(requested: str, cascade: Sequence[str], fallback: str) -> List[str]:
+    """Ordered, deduplicated model chain: requested, cascade, fallback.
+
+    Blocked models are dropped. If ``requested`` is blocked, a warning is
+    logged and the chain starts at the first non-blocked cascade entry.
+    """
+    if requested in BLOCKED_MODELS:
+        logger.warning(
+            "requested model %r is blocked (not served by the Free Tier); "
+            "starting at the first available cascade model", requested
+        )
+    chain: List[str] = []
+    for m in [requested, *cascade, fallback]:
+        if m in BLOCKED_MODELS or m in chain:
+            continue
+        chain.append(m)
+    return chain
+
+
 class AgentSchedule(BaseModel):
     enabled: bool = True
     days: List[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]]
@@ -72,6 +108,7 @@ class ModelsConfig(BaseModel):
     fast: str
     reasoning: str
     fallback: str = "gemini-3.8-flash"
+    cascade: List[str] = Field(default_factory=lambda: list(FREE_TIER_CASCADE))
     min_seconds_between_calls: float = 4.5
 
     @field_validator("fast", "reasoning")
@@ -80,6 +117,21 @@ class ModelsConfig(BaseModel):
         if not v.strip():
             raise ValueError("model name must not be empty")
         return v
+
+    @field_validator("cascade")
+    @classmethod
+    def validate_cascade(cls, v):
+        if any(not m.strip() for m in v):
+            raise ValueError("cascade entries must not be empty")
+        kept = []
+        for m in v:
+            if m.strip() in BLOCKED_MODELS:
+                logger.warning(
+                    "models.cascade: removed blocked model %r (not served by the Free Tier)", m
+                )
+            else:
+                kept.append(m)
+        return kept
 
 
 class AppConfig(BaseModel):

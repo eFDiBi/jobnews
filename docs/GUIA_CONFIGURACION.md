@@ -251,7 +251,8 @@ Los valores por defecto salen de `src/jobnews/config.py` y de los agentes. "Obli
 | `timezone` | Zona horaria IANA (por ejemplo `America/Argentina/Buenos_Aires`). Todos los horarios de los agentes la usan, no la zona de la VM | Obligatoria |
 | `models.fast` | Modelo Gemini rápido. No puede estar vacío | Obligatoria |
 | `models.reasoning` | Modelo Gemini de razonamiento. No puede estar vacío | Obligatoria |
-| `models.fallback` | Modelo de respaldo | `gemini-3.8-flash` |
+| `models.fallback` | Modelo de respaldo. Se agrega al final de la cascada si no está en ella (ver [Cascada de modelos](#cascada-de-modelos)) | `gemini-3.8-flash` |
+| `models.cascade` | Lista ordenada de modelos del Free Tier. Si un modelo agota su cuota (429), el cliente pasa al siguiente (ver [Cascada de modelos](#cascada-de-modelos)) | Los 8 modelos de la tabla de abajo, en ese orden |
 | `models.min_seconds_between_calls` | Segundos mínimos entre llamadas al modelo (limita la tasa) | `4.5` |
 | `min_score` | Puntaje mínimo (0 a 100) global para aceptar una oferta. `agents.scout.min_score` lo reemplaza | `70` |
 | `agent_timeout_seconds` | Tiempo máximo por agente, en segundos | `120` |
@@ -263,6 +264,74 @@ Los valores por defecto salen de `src/jobnews/config.py` y de los agentes. "Obli
 | `enrichment_max_per_run` | Máximo de ofertas que se enriquecen por pasada (entero, 1 o más) | `10` |
 | `apply_interval_minutes` | Cada cuántos minutos corre Apply en el daemon (entero, 1 o más). `agents.apply.apply_interval_minutes` tiene prioridad | Sin definir (se usan 15 minutos) |
 | `cost_ceiling_usd` | Tope de gasto en USD (0 o más). El código solo valida el valor; no lo usa para cortar nada | `0` |
+
+### Cascada de modelos
+
+Cada modelo del Free Tier tiene su propia cuota. Cuando uno la agota (error 429), el cliente Gemini prueba el siguiente de la cascada sin esperar. Si `models.cascade` no está en `config.yaml`, se usa esta lista por defecto:
+
+| Orden | Modelo | Nota |
+|---|---|---|
+| 1 | `gemini-4-hydrogen` | Mejor inteligencia y capacidad de agente |
+| 2 | `gemini-3.8-flash` | Admite context caching gratis |
+| 3 | `gemini-3.6-flash` | Cuota separada |
+| 4 | `gemini-3-flash-preview` | RPM más estricto (preview) |
+| 5 | `gemma-4-31b-it` | Alto límite diario (RPD) |
+| 6 | `gemma-4-26b-a4b-it` | Inferencia MoE rápida |
+| 7 | `gemini-3.5-flash-lite` | Latencia más baja |
+| 8 | `gemini-3.1-flash-lite` | Cuota Flash-Lite separada |
+
+Para cada llamada, la cadena de modelos se arma así:
+
+1. Primero va el modelo pedido (`models.fast` o `models.reasoning`).
+2. Después, las entradas de `models.cascade` en su orden, sin repetir el modelo pedido.
+3. Al final, `models.fallback`, solo si todavía no está en la cadena.
+4. Ningún modelo aparece dos veces ni se prueba más de una vez por pasada de errores 429.
+
+Cómo reacciona el cliente según el error:
+
+| Error | Qué hace |
+|---|---|
+| 429 (cuota agotada) | Pasa al siguiente modelo sin esperar. Si fallan todos, cuenta un error de cuota y devuelve el último error |
+| 404 (modelo inexistente) | Avisa en el log qué modelo falta y pasa al siguiente |
+| 503 (no disponible) | Reintenta el mismo modelo una vez, esperando 8 segundos, y luego pasa al siguiente. Si fallan todos, devuelve el error sin contarlo como error de cuota |
+| 402 (facturación) u otro error | Corta de inmediato, sin probar otro modelo |
+
+`models.min_seconds_between_calls` se respeta también al cambiar de modelo.
+
+#### Modelos excluidos
+
+Estos modelos no tienen cuota en el Free Tier de la API de Gemini (límite 0) o no están en la lista gratuita de AI Studio:
+
+| Modelo | Motivo |
+|---|---|
+| `gemini-4-carbon` | Solo de pago |
+| `gemini-4-neon` | Solo de pago |
+| `gemini-3.1-pro-preview` | Solo de pago |
+| `gemini-3.7-flash` | Es de Vertex/Cloud, no está en la lista gratuita de AI Studio |
+
+- Si `models.cascade` incluye alguno, se quita al cargar la configuración y el log avisa con una advertencia que nombra el modelo.
+- Si `models.fallback` es uno de ellos, no entra en la cadena.
+- Si `models.fast` o `models.reasoning` es uno de ellos, el log avisa y la cadena empieza en la primera entrada válida de la cascada.
+- Una entrada vacía o solo con espacios en `models.cascade` es un error de configuración: el sistema falla al cargar.
+
+#### Interacción con `models.fallback`
+
+`models.fallback` se mantiene por compatibilidad. Ya no es el único respaldo: funciona como último recurso al final de la cadena. Como el valor por defecto (`gemini-3.8-flash`) ya está en la cascada por defecto, normalmente no agrega nada. Solo suma un modelo si elegiste uno que tu `models.cascade` no incluye.
+
+Ejemplo de `config.yaml`:
+
+```yaml
+models:
+  fast: "gemini-4-hydrogen"
+  reasoning: "gemini-4-hydrogen"
+  fallback: "gemini-3.8-flash"
+  cascade:
+    - gemini-4-hydrogen
+    - gemini-3.8-flash
+    - gemma-4-31b-it
+```
+
+> **Atención:** `fast` y `reasoning` siguen siendo el primer modelo de cada llamada, aunque no sean el primero de `models.cascade`. El valor por defecto de `fast` en este repo puede ser `gemini-3.5-flash-lite` (orden 7); si querés empezar por el mejor modelo, cambiá `fast` a `gemini-4-hydrogen`.
 
 ### Claves de cada agente
 
