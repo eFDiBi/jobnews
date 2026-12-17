@@ -1,8 +1,10 @@
-"""All Pydantic schemas; no imports from other internal modules."""
+"""All Pydantic schemas; the only internal import is ``jobnews.doc_language`` (which has no internal imports)."""
 
 from typing import List
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from jobnews.doc_language import normalize_language
 
 
 class ExtractedJobPosting(BaseModel):
@@ -63,6 +65,11 @@ class TailoredExperienceItem(BaseModel):
     bullets: List[str] = Field(description="Logros seleccionados 100% fieles a cv_master.json, sin resumir ni expandir sin permiso.")
 
 
+class LanguageEntry(BaseModel):
+    language: str
+    level: str
+
+
 class TailorOutput(BaseModel):
     brand_color_hex: str = Field(
         description=(
@@ -78,6 +85,14 @@ class TailorOutput(BaseModel):
     selected_skills: List[str] = Field(description="Habilidades clave tomadas únicamente de skills_inventory.hard_skills.")
     cover_letter: str = Field(description="Carta de presentación concisa (máx. 220 palabras) en el idioma del aviso.")
     fit_analysis: FitAnalysis
+    document_language: str = Field(default="es", description="es, en o pt: idioma del aviso.")
+    tailored_education: List[str] = Field(default_factory=list)
+    tailored_languages: List[LanguageEntry] = Field(default_factory=list)
+
+    @field_validator("document_language", mode="before")
+    @classmethod
+    def _normalize_document_language(cls, value: object) -> str:
+        return normalize_language(value)
 
 
 class InboxClassification(BaseModel):

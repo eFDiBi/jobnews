@@ -820,8 +820,10 @@ class TelegramControlPlane:
         try:
             data = json.loads(item.get("tailor_json") or "{}")
             text = data.get("cover_letter") if isinstance(data, dict) else None
+            lang = data.get("document_language") if isinstance(data, dict) else None
         except (ValueError, TypeError):
             text = None
+            lang = None
         if not isinstance(text, str) or not text.strip():
             await self._reply(
                 bot, chat_id, f"No hay carta de presentación disponible para #{app_id}.", request_message
@@ -829,7 +831,8 @@ class TelegramControlPlane:
             return
         caption = self._caption("Carta de presentación", item)
         path = ensure_cover_letter_pdf(
-            app_id, item.get("company") or "", item.get("role_title") or "", text
+            app_id, item.get("company") or "", item.get("role_title") or "", text,
+            lang=lang or "es",
         )
         try:
             if path is not None:

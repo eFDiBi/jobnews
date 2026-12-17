@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from jobnews.config import DEFAULT_BRAND_COLOR, FONTS_DIR, OUTPUT_DIR
+from jobnews.doc_language import section_label
 from jobnews.models import TailorOutput
 from jobnews.security import _normalize_hex_color
 
@@ -128,10 +129,16 @@ def render_executive_cv_pdf(
 
     metrics_html = "".join(f"<li>{m}</li>" for m in tailored.adapted_metrics)
     skills_html = " | ".join(tailored.selected_skills)
-    edu_html = "".join(f"<li>{sanitize_ats_text(e)}</li>" for e in cv_master.get("education", []))
+    lang = tailored.document_language
+    edu_entries = tailored.tailored_education or cv_master.get("education", [])
+    edu_html = "".join(f"<li>{sanitize_ats_text(e)}</li>" for e in edu_entries)
+    if tailored.tailored_languages:
+        lang_entries = [(l.language, l.level) for l in tailored.tailored_languages]
+    else:
+        lang_entries = [(l["language"], l["level"]) for l in basics.get("languages", [])]
     langs_html = " | ".join(
-        f"<strong>{sanitize_ats_text(l['language'])}:</strong> {sanitize_ats_text(l['level'])}"
-        for l in basics.get("languages", [])
+        f"<strong>{sanitize_ats_text(name)}:</strong> {sanitize_ats_text(level)}"
+        for name, level in lang_entries
     )
 
     exp_blocks = []
@@ -157,7 +164,7 @@ def render_executive_cv_pdf(
     # - Todo el cuerpo (texto, subtítulo, empresas, bullets) en negro/gris neutro para máxima compatibilidad ATS
     # - Márgenes y espaciado estándar claros y legibles (máx. 2 páginas)
     html_content = f"""<!DOCTYPE html>
-<html lang="es">
+<html lang="{lang}">
 <head>
 <meta charset="UTF-8">
 <style>
@@ -273,22 +280,22 @@ def render_executive_cv_pdf(
     <div class="contact-bar">{contact_line}</div>
   </div>
 
-  <div class="section-title">Perfil Ejecutivo</div>
+  <div class="section-title">{section_label(lang, "profile")}</div>
   <p class="summary">{summary_text}</p>
 
-  <div class="section-title">Impacto y Metricas Clave</div>
+  <div class="section-title">{section_label(lang, "metrics")}</div>
   <ul class="metrics-list">{metrics_html}</ul>
 
-  <div class="section-title">Experiencia Profesional</div>
+  <div class="section-title">{section_label(lang, "experience")}</div>
   {experience_html}
 
-  <div class="section-title">Competencias y Dominios</div>
+  <div class="section-title">{section_label(lang, "skills")}</div>
   <p class="skills-text">{skills_html}</p>
 
-  <div class="section-title">Educacion y Formacion</div>
+  <div class="section-title">{section_label(lang, "education")}</div>
   <ul class="edu-list">{edu_html}</ul>
 
-  <div class="section-title">Idiomas</div>
+  <div class="section-title">{section_label(lang, "languages")}</div>
   <p class="skills-text">{langs_html}</p>
 </body>
 </html>
