@@ -51,7 +51,7 @@ class OpenAICompatProvider:
     def from_config(cls, cfg: ProviderConfig) -> Optional["OpenAICompatProvider"]:
         key = os.environ.get(cfg.api_key_env, "").strip()
         if not key:
-            logger.warning("[Provider:%s] %s is not set; provider disabled.", cfg.name, cfg.api_key_env)
+            logger.warning("[Provider:%s] API key is not set; provider disabled.", cfg.name)
             return None
         return cls(cfg, key)
 
