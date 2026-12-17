@@ -108,3 +108,15 @@ def test_provider_raises_when_all_models_fail():
     with patch("jobnews.llm_providers.httpx.post", side_effect=httpx.ConnectError("boom")):
         with pytest.raises(ProviderError):
             _provider().generate("s", "p", Out, None)
+
+
+def test_init_loads_providers_with_api_key(monkeypatch):
+    """GeminiBrain.__init__ must populate external_providers; providers without a key are skipped."""
+    from jobnews.config import load_config
+
+    monkeypatch.setenv("GEMINI_API_KEY", "g")
+    monkeypatch.setenv("GROQ_API_KEY", "k")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    cfg = load_config()
+    brain = GeminiBrain(cfg)
+    assert [p.name for p in brain.external_providers] == ["groq"]
