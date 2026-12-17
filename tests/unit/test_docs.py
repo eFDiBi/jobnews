@@ -433,3 +433,52 @@ def test_missing_env_row_fails():
     # A mention outside a table row does not count.
     out = check_env_coverage("c.md", "BAR_BAZ is described here\n", "BAR_BAZ=2\n")
     assert len(out) == 1
+
+
+# ---------------------------------------------------------------------------
+# On-demand documents: /reintentar, cooldown and log messages (Requirements 12.1-12.3)
+# ---------------------------------------------------------------------------
+USER_GUIDE = "docs/GUIA_USUARIO.md"
+LOG_MESSAGES = (
+    "Solicitud de documentos #",
+    "Documentos #42: decisión no_encontrada",
+    "Documentos #42: decisión enviar_existentes",
+    "Documentos #42: decisión generación_no_disponible",
+    "Documentos #42: decisión estado_no_permitido",
+    "Documentos #42: decisión en_progreso",
+    "Documentos #42: decisión cooldown",
+    "Documentos #42: decisión iniciar_generación",
+    "Documentos #42: generación exitosa",
+    "Documentos #42: generación fallida",
+    "Documentos #42: documento enviado",
+)
+
+
+def test_guides_document_reintentar_cooldown_and_logs():
+    user = (ROOT / USER_GUIDE).read_text(encoding="utf-8")
+    config = (ROOT / CONFIG_GUIDE).read_text(encoding="utf-8")
+    assert "/reintentar" in user
+    assert "generation_cooldown_seconds" in user and "generation_cooldown_seconds" in config
+    assert "600" in user and "600" in config
+    for message in LOG_MESSAGES:
+        assert message in user, f"{USER_GUIDE} does not mention log message {message!r}"
+
+
+def test_documented_request_log_matches_telegram_bot():
+    user = (ROOT / USER_GUIDE).read_text(encoding="utf-8")
+    bot = (ROOT / TELEGRAM_BOT).read_text(encoding="utf-8")
+    assert "Solicitud de documentos #%s (origen: %s, chat: %s, estado: %s)" in bot
+    assert "Solicitud de documentos #42 (origen: viewdocs, chat: " in user
+    assert "estado: " in user
+    for source in ("viewdocs", "reintentar"):
+        assert f'source="{source}"' in bot and source in user
+
+
+def test_documented_default_cooldown_matches_code():
+    from jobnews.config import AppConfig
+
+    default = AppConfig.model_fields["generation_cooldown_seconds"].default
+    assert default == 600
+    config = (ROOT / CONFIG_GUIDE).read_text(encoding="utf-8")
+    row = next(line for line in config.splitlines() if line.startswith("| `generation_cooldown_seconds`"))
+    assert f"`{default}`" in row

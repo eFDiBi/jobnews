@@ -529,6 +529,14 @@ async def run_daemon(app: App) -> None:
                 return await agents["tailor"].run_safe()
 
         plane.set_run_tailor(run_tailor)
+
+        async def run_one_tailor(app_id: int) -> Any:
+            # Same Tailor_Lock as run_tailor and the scheduler: one generation at a time.
+            async with tailor_lock:
+                return await agents["tailor"].run_one(app_id)
+
+        plane.set_run_one_tailor(run_one_tailor)
+        plane.set_tailor_lock(tailor_lock)
     sync_api = None
     if getattr(app, "role", None) is Role.CLOUD and not app.dry_run:
         try:

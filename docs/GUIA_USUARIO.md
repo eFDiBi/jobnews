@@ -1247,6 +1247,7 @@ Solo responde el chat configurado en `TELEGRAM_CHAT_ID`. Los demás chats se ign
 | `/manual` | Muestra hasta 10 postulaciones en `needs_human` para hacer a mano |
 | `/entrevistas` | Muestra hasta 5 dossiers de entrevista en `prep_ready` |
 | `/agregar` | Crea una oferta a mano ([5.3](#53-agregar-una-oferta-a-mano)) |
+| `/reintentar <id>` | Pide el CV y la carta de la postulación `<id>`. Si todavía no existen, el bot los genera ([5.4.1](#541-generar-el-cv-y-la-carta-a-pedido)) |
 
 | Tarjeta | Botón | Qué hace |
 |---|---|---|
@@ -1259,6 +1260,43 @@ Solo responde el chat configurado en `TELEGRAM_CHAT_ID`. Los demás chats se ign
 | Manual (`/manual`) | Ver CV y Carta | Envía el CV y la carta |
 | Manual (`/manual`) | Ya la envié (applied) | Pasa a `applied` |
 | Manual (`/manual`) | Descartar | Pasa a `discarded` |
+
+#### 5.4.1 Generar el CV y la carta a pedido
+
+Si Tailor nunca generó los documentos de una postulación (por ejemplo, falló y quedó en `needs_human`), el bot los genera cuando los pedís. Hay dos formas de pedirlos, y las dos hacen lo mismo:
+
+- Tocar **Ver CV y Carta** en una tarjeta.
+- Enviar `/reintentar <id>`, donde `<id>` es el número de la postulación (el `#N` de las tarjetas). Ejemplo: `/reintentar 42`. Si enviás el comando sin número o con un valor que no es un número, el bot responde con el uso correcto.
+
+Procedimiento:
+
+1. Enviá `/reintentar 42` o tocá **Ver CV y Carta**.
+2. El bot responde a tu mensaje con un aviso de progreso: "Generando el CV y la carta de la postulación #42. Puede tardar varios minutos; te aviso acá cuando estén listos." Si Tailor está ocupado con otra generación, el aviso dice que tu pedido quedó en cola.
+3. Esperá. No hace falta que mandes nada más. La generación corre en segundo plano y el bot sigue atendiendo otros comandos.
+4. Cuando termina, el bot envía el CV (PDF) y la carta como respuestas a tu mensaje, y la postulación pasa a `drafted`.
+
+Verificación: enviá `/status` y comprobá que el contador de `drafted` subió en uno.
+
+Si los documentos ya existen, el bot los envía sin generar nada. Todas las respuestas del bot quedan enlazadas al mensaje que usaste para pedirlos.
+
+La generación a pedido solo se hace para postulaciones en `found` o `needs_human`. En cualquier otro estado el bot no genera nada y no toca los documentos guardados.
+
+**Tiempo de espera tras un fallo (cooldown).** Si una generación falla, el bot no deja repetirla para la misma postulación hasta que pasen 600 segundos (10 minutos). El valor se cambia con `generation_cooldown_seconds` en `config.yaml` ([guía de configuración](GUIA_CONFIGURACION.md)). Dentro de ese plazo, el bot responde: "La última generación de la postulación #42 falló. Volvé a intentarlo en N min." La espera corre por postulación: no afecta a las demás. Cuando una generación termina bien, la espera se borra. El plazo se reinicia si reiniciás el daemon.
+
+Mensajes del bot cuando algo no sale:
+
+| Mensaje | Qué significa | Qué hacer |
+|---|---|---|
+| No encontré la postulación #N. | No existe una postulación con ese número | Revisá el número en la tarjeta |
+| El estado actual de la postulación #N (estado) no permite generar el CV y la carta. | La postulación ya pasó la etapa de borrador (por ejemplo, `applied`) | Nada: los documentos guardados no se modifican |
+| Ya hay una generación en curso para la postulación #N. Esperá a que termine. | Pediste la misma postulación mientras se genera | Esperá el aviso final |
+| La última generación de la postulación #N falló. Volvé a intentarlo en N min. | Cooldown activo después de un fallo | Esperá los minutos indicados y repetí |
+| No se generaron el CV y la carta de la postulación #N: la cuota gratuita de Gemini está agotada. Probá de nuevo más tarde. | Se agotó la cuota de todos los modelos de Gemini | Esperá a que se renueve la cuota y reintentá |
+| No se generaron el CV y la carta de la postulación #N: el texto generado fue rechazado por contener frases vetadas: (lista) | El texto generado incluye frases vetadas | Reintentá después del cooldown. Si se repite, armá los documentos a mano |
+| No se generaron el CV y la carta de la postulación #N. Motivo: (detalle) | Ningún modelo devolvió un resultado válido | Leé el motivo y reintentá después del cooldown |
+| No se generaron el CV y la carta de la postulación #N: ocurrió un error interno. Revisá los logs del daemon. | Error inesperado | Revisá `daemon.log` o `journalctl -u jobnews-daemon` ([7. Problemas frecuentes](#7-problemas-frecuentes)) |
+| La generación de documentos no está disponible en este proceso. | El proceso del bot no tiene conectado a Tailor | Usá el daemon completo (`--mode daemon`) |
+| El CV #N todavía no fue generado. | El PDF del CV no existe todavía | Pedí la generación con `/reintentar N` |
 
 ### 5.5 Qué pasa si la Mac está apagada (Híbrido)
 
@@ -1742,6 +1780,33 @@ Buscá el mensaje exacto o el síntoma en la primera columna. Los mensajes de la
 | El bot no responde a ningún comando | `TELEGRAM_CHAT_ID` vacío o de otro chat: el bot ignora los demás chats | Revisá [TELEGRAM_CHAT_ID](GUIA_CONFIGURACION.md#telegram_chat_id). Confirmá que el daemon corre ([5.6](#56-cómo-comprobar-que-el-sistema-funciona)) |
 | El bot responde duplicado o a veces no responde (Híbrido) | Hay un daemon local en la Mac además del de la VM: los dos consumen el bot | Parar el daemon de la Mac. Comprobalo con `pgrep -fl 'jobnews.*--mode[ =]daemon'` |
 | Un botón responde que la transición no se pudo aplicar | El estado de la postulación ya cambió | No hace falta hacer nada. Enviá `/status` para ver el estado actual |
+
+#### Mensajes de log de la generación de documentos a pedido
+
+Cada pedido de documentos (botón **Ver CV y Carta** o `/reintentar <id>`, ver [5.4.1](#541-generar-el-cv-y-la-carta-a-pedido)) deja líneas en el log del daemon. Para verlas en la VM: `journalctl -u jobnews-daemon -n 200 --no-pager | grep "Documentos #"`. En Local usá `grep "Documentos #" daemon.log`. En los ejemplos, `#42` es el número de la postulación. Los logs nunca incluyen el texto del CV ni de la carta, ni claves de API.
+
+| Mensaje en el log | Nivel | Qué significa | Qué hacer |
+|---|---|---|---|
+| `Solicitud de documentos #42 (origen: viewdocs, chat: 123456789, estado: found)` o `(origen: reintentar, ...)` | INFO | Llegó un pedido. El origen indica si vino del botón o del comando, `chat` es el chat de Telegram que lo envió y `estado` es el estado actual de la postulación (`no_encontrada` si no existe) | Nada. Es el inicio de cada pedido |
+| `Documentos #42: decisión no_encontrada` | INFO | No existe una postulación con ese número | Revisá el número (el `#N` de la tarjeta) |
+| `Documentos #42: decisión enviar_existentes` | INFO | El CV y la carta ya existían y se envían | Nada |
+| `Documentos #42: decisión generación_no_disponible` | INFO | El proceso del bot no tiene conectado a Tailor | Usá el daemon completo (`--mode daemon`) |
+| `Documentos #42: decisión estado_no_permitido (applied)` | INFO | La postulación no está en `found` ni `needs_human` (aquí, el estado era `applied`), por eso no se genera nada | Nada. Los documentos guardados no se tocan |
+| `Documentos #42: decisión en_progreso` | INFO | Ya hay una generación en curso para esa postulación | Esperá el aviso del bot |
+| `Documentos #42: decisión cooldown (480s restantes)` | INFO | La última generación falló y todavía no pasó el tiempo de espera | Esperá o reducí `generation_cooldown_seconds` ([config](GUIA_CONFIGURACION.md#claves-de-nivel-superior)) |
+| `Documentos #42: decisión iniciar_generación` | INFO | Se lanzó la generación en segundo plano | Esperá. Puede tardar varios minutos |
+| `Documentos #42: generación exitosa (95.3 s)` | INFO | Se guardaron el CV y la carta. El número entre paréntesis es el tiempo total | Nada |
+| `Documentos #42: generación fallida (<tipo>): <motivo> (12.0 s)` | INFO | La generación terminó sin documentos. El tipo y el motivo explican por qué. Activa el cooldown | Leé el motivo y reintentá cuando termine la espera |
+| `Documentos #42: transición de estado rechazada: <motivo>` | ERROR | La máquina de estados no aceptó el cambio a `drafted`. El bot avisa de un error interno | Revisá el estado con `/status` y reportá el motivo |
+| `Documentos #42: error inesperado en la generación (3.2 s)` seguido del traceback | ERROR | Una excepción cortó la generación. Aparece junto con `generación fallida (exception)` | Leé el traceback. Si se repite, ver [7.7](#77-si-el-problema-no-está-en-las-tablas) |
+| `Documentos #42: fallo al reportar el resultado` seguido del traceback | ERROR | La generación terminó, pero el bot no pudo enviar el resultado por Telegram | Revisá la conexión y enviá `/reintentar 42` para recibir los documentos |
+| `Documentos #42: documento enviado (cv)` o `(carta)` | INFO | Se envió el archivo por Telegram | Nada |
+| `Fallo al subir el CV #42: <ExcepciónTipo>` o `Fallo al subir la carta #42: <ExcepciónTipo>` | WARNING | Telegram rechazó la subida del archivo. El bot responde "No pude enviar el CV #42." (o la carta) | Reintentá con `/reintentar 42` |
+| `Fallo enviando documentos #42: <ExcepciónTipo>` | WARNING | Falló uno de los pasos de envío. El bot responde "No pude enviar uno de los archivos." | Reintentá con `/reintentar 42` |
+| `El mensaje original ya no existe; se envía sin responder a él` | WARNING | Borraste el mensaje al que el bot respondía. Envía el contenido igual, sin vincularlo | Nada |
+| `No se pudo enviar el aviso: <ExcepciónTipo>` | WARNING | No se pudo enviar un aviso de progreso o de resultado | Revisá la conexión y el estado del bot |
+
+El `<tipo>` de `generación fallida` es una etiqueta interna (por ejemplo `quota`, `veto`, `cascade_exhausted` o `exception`). El mensaje que recibís en Telegram para cada caso está en la tabla de [5.4.1](#541-generar-el-cv-y-la-carta-a-pedido). Una línea `decisión ...` aparece siempre justo después de `Solicitud de documentos`. Si un pedido no deja ninguna de las dos, el comando o el botón no llegó al bot ([7.3](#73-telegram)).
 
 ### 7.4 Gemini y cuotas
 

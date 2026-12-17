@@ -264,6 +264,7 @@ Los valores por defecto salen de `src/jobnews/config.py` y de los agentes. "Obli
 | `enrichment_max_per_run` | Máximo de ofertas que se enriquecen por pasada (entero, 1 o más) | `10` |
 | `apply_interval_minutes` | Cada cuántos minutos corre Apply en el daemon (entero, 1 o más). `agents.apply.apply_interval_minutes` tiene prioridad | Sin definir (se usan 15 minutos) |
 | `cost_ceiling_usd` | Tope de gasto en USD (0 o más). El código solo valida el valor; no lo usa para cortar nada | `0` |
+| `generation_cooldown_seconds` | Segundos que el bot de Telegram espera, después de una generación fallida de CV y carta a pedido, antes de aceptar otro pedido para la misma postulación (entero, 0 o más; con `0` no hay espera). Una generación exitosa no activa la espera. Se lee al iniciar el daemon: reinicialo para aplicar un cambio ([5.4.1 de la guía del usuario](GUIA_USUARIO.md#541-generar-el-cv-y-la-carta-a-pedido)) | `600` (10 minutos) |
 
 ### Cascada de modelos
 

@@ -6,13 +6,15 @@ import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, List, Optional
 
 from jobnews.agents.base import BaseAgent
 from jobnews.config import DEFAULT_BRAND_COLOR, OUTPUT_DIR
-from jobnews.models import TailorOutput
+from jobnews.health import is_quota_error
+from jobnews.models import StateTransitionError, TailorOutput
 from jobnews.renderer import render_executive_cv_pdf
-from jobnews.security import _normalize_hex_color, validate_no_veto_phrases
+from jobnews.security import _normalize_hex_color, redact_secrets, validate_no_veto_phrases
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,18 @@ def save_gaps_and_cover_report(
     )
     report_path.write_text(content, encoding="utf-8")
     return report_path
+
+
+@dataclass(frozen=True)
+class GenerationResult:
+    """Outcome of generating documents for one application."""
+
+    app_id: int
+    success: bool
+    failure_reason: str = ""  # "" when success is True
+    # "quota" | "veto" | "cascade_exhausted" | "exception" | "state_transition_rejected" | ""
+    failure_kind: str = ""
+    violations: tuple[str, ...] = ()  # populated when failure_kind == "veto"
 
 
 class TailorAgent(BaseAgent):
@@ -77,6 +91,107 @@ class TailorAgent(BaseAgent):
             )
         return tailored, violations
 
+    def _demote_to_needs_human(self, app_id: int, note: str) -> None:
+        """Best-effort move to needs_human; a failure here is logged, never raised."""
+        try:
+            self.db.update_status(app_id, "needs_human", note)
+        except Exception as status_exc:
+            logger.error("[Tailor] No se pudo marcar #%s needs_human: %s", app_id, redact_secrets(str(status_exc)))
+
+    def _process_one(
+        self, job_row: dict, veto_phrases: List[str], max_pages: int
+    ) -> GenerationResult:
+        """Generate, render and persist the documents for one row; never raises.
+
+        On failure the application is demoted to `needs_human` (except when the save
+        was rejected by the state machine, which means another actor changed the row).
+        """
+        app_id = job_row["id"]
+        quota_before = getattr(self.brain, "quota_errors", 0)
+        try:
+            tailored, violations = self._tailor_with_retry(job_row, veto_phrases, max_pages)
+
+            if tailored is None:
+                logger.error("[Tailor] tailor_cv devolvió None para #%s.", app_id)
+                reason = "Tailor: generación de CV agotó reintentos"
+                self.db.update_status(app_id, "needs_human", reason)
+                quota_hit = getattr(self.brain, "quota_errors", 0) > quota_before
+                return GenerationResult(
+                    app_id, False, reason, "quota" if quota_hit else "cascade_exhausted"
+                )
+
+            if violations:
+                reason = f"Frases veto detectadas: {violations}"
+                self.db.update_status(app_id, "needs_human", reason)
+                return GenerationResult(app_id, False, reason, "veto", tuple(violations))
+
+            explicit = _normalize_hex_color(job_row.get("brand_color") or "", fallback="")
+            resolved_color = explicit or _normalize_hex_color(
+                tailored.brand_color_hex, fallback=DEFAULT_BRAND_COLOR
+            )
+            tailored.brand_color_hex = resolved_color
+
+            html_path, pdf_path = render_executive_cv_pdf(
+                app_id,
+                job_row["company"],
+                self.cv_master,
+                tailored,
+                explicit_brand_color=resolved_color,
+                max_pages=max_pages,
+            )
+            report_path = save_gaps_and_cover_report(
+                app_id, job_row["company"], job_row["role_title"], tailored
+            )
+
+            # pdf_path is None when WeasyPrint is unavailable/failed; fall back to HTML
+            primary = pdf_path or html_path
+            self.db.save_tailor_draft_validated(
+                app_id, tailored, str(primary), str(report_path), resolved_color
+            )
+            self.db.update_html_path(app_id, str(html_path))
+            logger.info("[Tailor] Borrador listo #%s -> 'drafted' (%s).", app_id, primary.name)
+            return GenerationResult(app_id, True)
+        except StateTransitionError as exc:
+            # The row changed under us; overwriting it with needs_human would be wrong.
+            logger.error("[Tailor] Transición rechazada para #%s: %s", app_id, redact_secrets(str(exc)))
+            return GenerationResult(app_id, False, str(exc), "state_transition_rejected")
+        except Exception as exc:
+            logger.error("[Tailor] Error procesando #%s: %s", app_id, redact_secrets(str(exc)))
+            self._demote_to_needs_human(app_id, f"Error en Tailor: {exc}")
+            kind = "quota" if is_quota_error(exc) else "exception"
+            return GenerationResult(app_id, False, f"Error en Tailor: {exc}", kind)
+
+    async def run_one(self, app_id: int) -> GenerationResult:
+        """Generate documents for a single application, ignoring `max_daily_drafts`.
+
+        Loads only the requested row. Returns `not_found` / `status_not_allowed`
+        failures without calling the Gemini client or writing to the database.
+        Never raises.
+        """
+        try:
+            job_row = self.db.get_by_id(app_id)
+        except Exception as exc:
+            logger.error("[Tailor] No se pudo cargar #%s: %s", app_id, redact_secrets(str(exc)))
+            return GenerationResult(app_id, False, f"Error en Tailor: {exc}", "exception")
+
+        if job_row is None:
+            return GenerationResult(
+                app_id, False, f"Postulación #{app_id} no encontrada", "not_found"
+            )
+
+        status = job_row.get("status")
+        if status not in ("found", "needs_human"):
+            return GenerationResult(
+                app_id,
+                False,
+                f"El estado '{status}' no permite generar documentos",
+                "status_not_allowed",
+            )
+
+        max_pages = int(self._extra("max_pages", 2))
+        veto_phrases = self.cv_master.get("veto_phrases", [])
+        return self._process_one(job_row, veto_phrases, max_pages)
+
     async def run(self) -> List[int]:
         """Process `found` applications; return IDs moved to `drafted`."""
         max_drafts = int(self._extra("max_daily_drafts", 5))
@@ -98,54 +213,9 @@ class TailorAgent(BaseAgent):
                 # Eligible while pending means the timeout elapsed: proceed without enrichment.
                 self.db.mark_enrichment_skipped(app_id)
                 logger.info("[Tailor] #%s sin enriquecer tras el timeout; enrichment_state='skipped'.", app_id)
-            try:
-                tailored, violations = self._tailor_with_retry(job_row, veto_phrases, max_pages)
-
-                if tailored is None:
-                    logger.error("[Tailor] tailor_cv devolvió None para #%s.", app_id)
-                    self.db.update_status(
-                        app_id, "needs_human", "Tailor: generación de CV agotó reintentos"
-                    )
-                    continue
-
-                if violations:
-                    self.db.update_status(
-                        app_id, "needs_human", f"Frases veto detectadas: {violations}"
-                    )
-                    continue
-
-                explicit = _normalize_hex_color(job_row.get("brand_color") or "", fallback="")
-                resolved_color = explicit or _normalize_hex_color(
-                    tailored.brand_color_hex, fallback=DEFAULT_BRAND_COLOR
-                )
-                tailored.brand_color_hex = resolved_color
-
-                html_path, pdf_path = render_executive_cv_pdf(
-                    app_id,
-                    job_row["company"],
-                    self.cv_master,
-                    tailored,
-                    explicit_brand_color=resolved_color,
-                    max_pages=max_pages,
-                )
-                report_path = save_gaps_and_cover_report(
-                    app_id, job_row["company"], job_row["role_title"], tailored
-                )
-
-                # pdf_path is None when WeasyPrint is unavailable/failed; fall back to HTML
-                primary = pdf_path or html_path
-                self.db.save_tailor_draft(
-                    app_id, tailored, str(primary), str(report_path), resolved_color
-                )
-                self.db.update_html_path(app_id, str(html_path))
+            result = self._process_one(job_row, veto_phrases, max_pages)
+            if result.success:
                 drafted_ids.append(app_id)
-                logger.info("[Tailor] Borrador listo #%s -> 'drafted' (%s).", app_id, primary.name)
-            except Exception as exc:
-                logger.error("[Tailor] Error procesando #%s: %s", app_id, exc)
-                try:
-                    self.db.update_status(app_id, "needs_human", f"Error en Tailor: {exc}")
-                except Exception as status_exc:
-                    logger.error("[Tailor] No se pudo marcar #%s needs_human: %s", app_id, status_exc)
 
         await self._notify_ids("draft_ready", drafted_ids)
         return drafted_ids

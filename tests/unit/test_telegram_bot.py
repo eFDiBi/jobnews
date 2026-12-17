@@ -270,8 +270,10 @@ def test_entrevistas_command(plane, db):
 def test_build_application_registers_handlers(plane):
     names = [getattr(h, "commands", None) for h in plane.application.handlers]
     flat = {c for n in names if n for c in n}
-    assert flat == {"status", "revisar", "postular", "manual", "entrevistas", "agregar"}
-    assert len(plane.application.handlers) == 7
+    assert flat == {
+        "start", "status", "revisar", "postular", "manual", "entrevistas", "agregar", "reintentar",
+    }
+    assert len(plane.application.handlers) == 9
 
 
 # ---------------------------------------------------------------- notifier
@@ -850,6 +852,9 @@ def test_property_delivery_matrix(
                 int(not cv_available) + int(letter_state in ("empty", "oversize"))
                 + int(cv_available and fail_cv) + int(letter_available and fail_letter)
             )
+            if cv_state == "no_path" and letter_state == "empty":
+                # No Documents stored and no generation configured: one notice (Req 5.5).
+                skipped = 1
 
             for n in range(1, presses + 1):
                 bot.sent.clear()
