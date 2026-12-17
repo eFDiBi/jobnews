@@ -1700,6 +1700,7 @@ En Local solo usás Gemini y Google (Gmail, Calendar): el costo es 0 USD dentro 
 | Login de LinkedIn | `python -m jobnews --mode login` | `[Mac]`, raíz del repo, venv activo |
 | Backup a mano | [6.1.3](#613-probar-un-backup-a-mano-híbrido) (Híbrido) o [6.1.6](#616-backup-y-restauración-en-local) (Local) | |
 | Restaurar | [6.1.4](#614-restaurar-un-backup-híbrido) (Híbrido) o [6.1.6](#616-backup-y-restauración-en-local) (Local) | |
+| Reiniciar desde cero (base limpia) | [6.7](#67-reiniciar-desde-cero-base-limpia) | |
 
 > **Atención:** estos archivos dan acceso a tus cuentas y datos. No los compartas ni los subas a ningún repositorio: `credentials.json`, `token.json`, `jobnews.env`, el plist del Worker con `SYNC_TOKEN`, `playwright_profile/` y la configuración de `rclone`. La lista completa está en [archivos que nunca se commitean](GUIA_CONFIGURACION.md#5-archivos-que-nunca-se-commitean).
 
@@ -1744,6 +1745,204 @@ python -m jobnews --mode once --simulate --dry-run
 ```
 
 Si corrés los comandos desde otra carpeta, `python -m jobnews` funciona, pero `daemon.log` queda en la carpeta actual y un `--config` relativo puede crear un `config.yaml` nuevo. Por eso conviene correr siempre desde la raíz del repo. El detalle está en la [Guía del desarrollador](GUIA_DESARROLLADOR.md#desde-qué-carpeta-se-ejecutan-los-comandos).
+
+### 6.7 Reiniciar desde cero (base limpia)
+
+Usalo cuando querés que Scout vuelva a empezar sin ofertas, historial ni memoria de correos leídos: pruebas que quedaron en la base, cambio de roles objetivo, o un `config.yaml` nuevo.
+
+> **Atención:** este procedimiento descarta todas las ofertas, el historial de estados y la lista de correos ya procesados. No toca `config.yaml`, `cv_master.json`, `token.json`, `credentials.json` ni `playwright_profile/`, así que no tenés que volver a autorizar Google ni a iniciar sesión en LinkedIn. Los pasos de backup van primero y son obligatorios.
+
+#### Qué se borra y qué se conserva
+
+| Dato | Dónde vive | Qué hace el reinicio |
+|---|---|---|
+| `applications` y `status_history` | `tracker.db` | Se vacían. Sin ofertas, Scout vuelve a puntuar todo lo que encuentre |
+| `processed_emails` | `tracker.db` | Se vacía. Scout vuelve a leer los correos de alerta que ya había leído |
+| `agent_state` (`last_scout_gmail_epoch`, últimas corridas OK, racha de cuota) | `tracker.db` | Se vacía. Scout deja de filtrar por `after:` y usa la consulta completa de `gmail_alerts_query` |
+| `output_applications/` (CV, cartas, dossiers) | Local: raíz del repo. VM: `/var/lib/jobnews`. Mac Worker: copia propia | Se mueve aparte. Si la dejás, quedan archivos huérfanos sin oferta asociada |
+| `config.yaml`, `cv_master.json` | Raíz del repo (en la VM, `/opt/jobnews`) | Se conservan |
+| `token.json`, `credentials.json`, `playwright_profile/` | Ver [archivos que nunca se commitean](GUIA_CONFIGURACION.md#5-archivos-que-nunca-se-commitean) | Se conservan |
+
+> **Atención:** Scout lee solo los correos que cumplen `gmail_alerts_query`. Por defecto termina en `newer_than:2d`, es decir, los últimos 2 días. Un reinicio no trae correos más viejos. Si querés reprocesar más historia, cambiá `2d` por `7d` (por ejemplo) en `config.yaml` antes de arrancar, y devolvelo a `2d` cuando termine la primera corrida. Cada pasada lee como máximo 25 correos.
+
+#### 6.7.1 Local
+
+Escenario Local. Hay un solo proceso que usa `tracker.db`: el daemon.
+
+1. Frená el daemon (Ctrl+C en su terminal). Confirmá que no queda ninguno corriendo.
+
+   Dónde: [Mac] cualquier carpeta
+
+   ```bash
+   pgrep -fl "jobnews" || echo "ninguno corriendo"
+   ```
+
+   ```text
+   ninguno corriendo
+   ```
+
+2. Hacé un backup de la base, por si querés volver atrás.
+
+   Dónde: [Mac] raíz del repo, venv activo
+
+   ```bash
+   python -m jobnews --mode backup
+   ```
+
+   Sin `JOBNEWS_BACKUP_REMOTE` el comando termina con código 1 y el aviso `nothing uploaded off-box` ([6.1.6](#616-backup-y-restauración-en-local)). Es normal: el archivo `backups/tracker-AAAAMMDDTHHMMSSZ.db.gz` existe igual.
+
+3. Movés la base y las salidas a una carpeta con fecha. No se borra nada: si te arrepentís, las devolvés a su lugar.
+
+   Dónde: [Mac] raíz del repo
+
+   ```bash
+   RESET_DIR="reset-$(date +%Y%m%d%H%M%S)"
+   mkdir "$RESET_DIR"
+   mv tracker.db tracker.db-wal tracker.db-shm "$RESET_DIR"/ 2>/dev/null
+   mv output_applications "$RESET_DIR"/ 2>/dev/null
+   ls "$RESET_DIR"
+   ```
+
+   ```text
+   output_applications	tracker.db
+   ```
+
+   Los archivos `tracker.db-wal` y `tracker.db-shm` pueden no existir. Eso no es un error. La carpeta `reset-*` está dentro del repo: no la commitees (`tracker.db*` ya está en `.gitignore`, pero revisá `git status`).
+
+   Alternativa sin mover la base: `python -m jobnews --reset-db --mode once`. Pide `y` o `yes`, vacía las tablas y sigue con una corrida completa de `once`. Con esta opción, `output_applications/` se mueve igual con el comando de arriba.
+
+4. Arrancá el daemon. Al no encontrar `tracker.db`, crea una base vacía con el esquema completo.
+
+   Dónde: [Mac] raíz del repo, venv activo
+
+   ```bash
+   python -m jobnews --mode daemon
+   ```
+
+5. Verificá la base vacía y el primer Scout.
+
+   Dónde: [Mac] raíz del repo
+
+   ```bash
+   sqlite3 tracker.db "SELECT (SELECT COUNT(*) FROM applications), (SELECT COUNT(*) FROM processed_emails), (SELECT COUNT(*) FROM agent_state);"
+   ```
+
+   ```text
+   0|0|0
+   ```
+
+   Verificación: antes de la primera corrida de Scout los tres números son `0`. Enviá `/status` al bot: muestra 0 ofertas. Después de la hora de Scout en `config.yaml` (o si querés no esperar, con `python -m jobnews --mode once` con el daemon parado), `applications` empieza a llenarse.
+
+6. Cuando estés conforme, borrá la carpeta `reset-*`. Hasta entonces, no.
+
+#### 6.7.2 Híbrido
+
+Escenario Híbrido. La base `tracker.db` vive solo en la VM. La Mac no tiene base: el Worker habla con la VM por la API de sincronización. Por eso la limpieza se hace en la VM, con el daemon y el Worker parados.
+
+> **Atención:** no uses `--reset-db` en la Mac con el rol `worker`. El flag opera sobre un `tracker.db` local y dejaría una base vacía suelta en la Mac sin tocar la de la VM.
+
+1. `[Mac]` Frená el Worker para que no escriba en la VM durante la limpieza.
+
+   Dónde: [Mac] cualquier carpeta
+
+   ```bash
+   launchctl bootout gui/$(id -u)/com.jobnews.worker
+   launchctl list | grep jobnews || echo "worker detenido"
+   ```
+
+   ```text
+   worker detenido
+   ```
+
+2. `[VM]` Frená el daemon.
+
+   Dónde: [VM] cualquier carpeta
+
+   ```bash
+   sudo systemctl stop jobnews-daemon
+   systemctl is-active jobnews-daemon
+   ```
+
+   ```text
+   inactive
+   ```
+
+3. `[VM]` Hacé un backup fresco de la base ([6.1.3](#613-probar-un-backup-a-mano-híbrido)).
+
+   ```bash
+   sudo -u jobnews -H env JOBNEWS_DATA_DIR=/var/lib/jobnews JOBNEWS_BACKUP_REMOTE=gdrive-crypt \
+     /opt/jobnews/.venv/bin/python -m jobnews --mode backup
+   ```
+
+   Verificación: el comando termina sin error y el backup aparece en `gdrive-crypt:jobnews-backups`. Si falla, no sigas.
+
+4. `[VM]` Movés la base y las salidas a una carpeta con fecha. No se borra nada.
+
+   Dónde: [VM] cualquier carpeta
+
+   ```bash
+   RESET_DIR="/var/lib/jobnews/reset-$(date +%Y%m%d%H%M%S)"
+   sudo -u jobnews mkdir "$RESET_DIR"
+   sudo -u jobnews sh -c "cd /var/lib/jobnews && mv tracker.db tracker.db-wal tracker.db-shm output_applications '$RESET_DIR'/ 2>/dev/null; ls '$RESET_DIR'"
+   ```
+
+   ```text
+   output_applications
+   tracker.db
+   ```
+
+5. `[VM]` Arrancá el daemon. Crea la base vacía y el directorio `output_applications/`.
+
+   ```bash
+   sudo systemctl start jobnews-daemon
+   journalctl -u jobnews-daemon -n 30 --no-pager
+   ```
+
+   Verificación: no hay `Traceback` ni `Running daemon without Telegram`, y llega a Telegram "Cloud daemon started (role=cloud)".
+
+6. `[VM]` Verificá la base vacía.
+
+   ```bash
+   sudo -u jobnews sqlite3 /var/lib/jobnews/tracker.db "SELECT (SELECT COUNT(*) FROM applications), (SELECT COUNT(*) FROM processed_emails);"
+   ```
+
+   ```text
+   0|0
+   ```
+
+   Si `sqlite3` no está instalado en la VM, instalalo con `sudo apt install sqlite3` o verificá con `/status` en Telegram.
+
+7. `[Mac]` Limpiá la copia local de lo que descargó el Worker. En Híbrido la Mac conserva una copia de las salidas ([6.1.5](#615-copiar-output_applications)). Si la dejás, quedan archivos de ofertas que ya no existen.
+
+   Dónde: [Mac] raíz del repo
+
+   ```bash
+   RESET_DIR="reset-$(date +%Y%m%d%H%M%S)"
+   mkdir "$RESET_DIR"
+   mv output_applications "$RESET_DIR"/ 2>/dev/null
+   ls "$RESET_DIR"
+   ```
+
+   Si no existe `output_applications/` en la Mac, la carpeta queda vacía. Es normal.
+
+8. `[Mac]` Volvé a cargar el Worker.
+
+   ```bash
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.jobnews.worker.plist
+   launchctl list | grep jobnews
+   ```
+
+   ```text
+   -	0	com.jobnews.worker
+   ```
+
+9. `[Mac]` Enviá `/status` al bot. Verificación: 0 ofertas y la hora de la última sincronización del Worker (si está vacía, esperá un minuto).
+
+10. Cuando estés conforme, borrá las carpetas `reset-*` de la VM y la Mac.
+
+#### Si te arrepentís
+
+Mientras no hayas borrado la carpeta `reset-*`: frená el daemon (y el Worker en Híbrido), devolvé `tracker.db` y `output_applications/` a su lugar con `mv` y arrancá de nuevo. Si ya la borraste, restaurá el backup del paso 2 (Local) o 3 (Híbrido) con [6.1.4](#614-restaurar-un-backup-híbrido) o [6.1.6](#616-backup-y-restauración-en-local).
 
 ## 7. Problemas frecuentes
 
