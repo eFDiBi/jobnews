@@ -104,12 +104,37 @@ class AgentSchedule(BaseModel):
         return v
 
 
+class ProviderConfig(BaseModel):
+    """OpenAI-compatible fallback provider, tried in order after the Gemini cascade fails."""
+    name: str
+    base_url: str
+    api_key_env: str
+    models: List[str]
+    min_seconds_between_calls: float = 2.0
+    timeout_seconds: float = 90
+
+    @field_validator("name", "base_url", "api_key_env")
+    @classmethod
+    def validate_provider_text(cls, v):
+        if not v.strip():
+            raise ValueError("provider name, base_url and api_key_env must not be empty")
+        return v.strip()
+
+    @field_validator("models")
+    @classmethod
+    def validate_provider_models(cls, v):
+        if not v or any(not m.strip() for m in v):
+            raise ValueError("provider models must be a non-empty list of non-empty names")
+        return v
+
+
 class ModelsConfig(BaseModel):
     fast: str
     reasoning: str
     fallback: str = "gemini-3.8-flash"
     cascade: List[str] = Field(default_factory=lambda: list(FREE_TIER_CASCADE))
     min_seconds_between_calls: float = 4.5
+    providers: List[ProviderConfig] = Field(default_factory=list)
 
     @field_validator("fast", "reasoning")
     @classmethod

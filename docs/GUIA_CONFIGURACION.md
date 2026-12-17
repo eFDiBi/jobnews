@@ -41,6 +41,8 @@ Las columnas de almacenamiento indican dónde se guarda cada valor en cada escen
 | Nombre | Para qué sirve | Cómo obtenerlo | Local | Híbrido en la VM | Híbrido en la Mac | Secreto |
 |---|---|---|---|---|---|---|
 | [`GEMINI_API_KEY`](#gemini_api_key) | Clave de API de Gemini. Obligatoria en `once`, `daemon` y `worker`, salvo con `--simulate` | AI Studio, **Create API key** | Variable de entorno (`~/.zshrc`) | `/etc/jobnews/jobnews.env` | Variable de entorno del Worker (plist del launch agent) | Sí |
+| [`GROQ_API_KEY`](#groq_api_key) | Clave de API de Groq. Opcional: proveedor de respaldo cuando Gemini falla (ver `models.providers`) | <https://console.groq.com/keys> | Variable de entorno (`~/.zshrc`) | `/etc/jobnews/jobnews.env` | Variable de entorno del Worker (plist del launch agent) | Sí |
+| [`OPENROUTER_API_KEY`](#openrouter_api_key) | Clave de API de OpenRouter. Opcional: proveedor de respaldo con modelos `:free` (ver `models.providers`) | <https://openrouter.ai/keys> | Variable de entorno (`~/.zshrc`) | `/etc/jobnews/jobnews.env` | Variable de entorno del Worker (plist del launch agent) | Sí |
 | [`TELEGRAM_BOT_TOKEN`](#telegram_bot_token) | Token del bot de Telegram. Sin él, el daemon arranca sin Telegram | `@BotFather`, `/newbot` | Variable de entorno (`~/.zshrc`) | `/etc/jobnews/jobnews.env` | No se usa: el bot nunca corre en la Mac | Sí |
 | [`TELEGRAM_CHAT_ID`](#telegram_chat_id) | Único chat que el bot atiende. Vacío: el bot rechaza todos los chats | `@userinfobot` | Variable de entorno (`~/.zshrc`) | `/etc/jobnews/jobnews.env` | No se usa | No (es privado, no lo publiques) |
 | [`SYNC_TOKEN`](#sync_token) | Token bearer compartido entre la API de sincronización (VM) y el Worker (Mac). Sin él, la API queda desactivada | Lo generás vos con Python | No aplica | `/etc/jobnews/jobnews.env` | Variable de entorno del Worker (plist). Nunca en `config.yaml` | Sí |
@@ -104,6 +106,16 @@ El nivel gratuito de AI Studio alcanza para las corridas diarias de Scout, Tailo
 
 Verificación: `python -m jobnews --mode demo` termina sin errores de autenticación (con `GEMINI_API_KEY` exportada en esa terminal).
 
+### GROQ_API_KEY
+Opcional. Si Gemini falla por créditos agotados (402), cuota (429) o indisponibilidad (503/404), el cliente prueba los proveedores de `models.providers` en orden. Sin la clave, Groq se desactiva y el log lo avisa.
+1. Entrá a <https://console.groq.com/keys> y creá una clave.
+2. Guardala donde indica la [tabla](#2-claves-tokens-y-archivos).
+Verificación: al arrancar, el log muestra `Proveedores de respaldo: groq`.
+### OPENROUTER_API_KEY
+Opcional. Igual que [GROQ_API_KEY](#groq_api_key), con modelos gratuitos (`:free`) de OpenRouter.
+1. Entrá a <https://openrouter.ai/keys> y creá una clave.
+2. Guardala donde indica la [tabla](#2-claves-tokens-y-archivos).
+Verificación: al arrancar, el log muestra `openrouter` en `Proveedores de respaldo`.
 ### SYNC_TOKEN
 
 Solo Híbrido. Es un valor que generás vos, no un proveedor.
@@ -253,6 +265,7 @@ Los valores por defecto salen de `src/jobnews/config.py` y de los agentes. "Obli
 | `models.reasoning` | Modelo Gemini de razonamiento. No puede estar vacío | Obligatoria |
 | `models.fallback` | Modelo de respaldo. Se agrega al final de la cascada si no está en ella (ver [Cascada de modelos](#cascada-de-modelos)) | `gemini-3.8-flash` |
 | `models.cascade` | Lista ordenada de modelos del Free Tier. Si un modelo agota su cuota (429), el cliente pasa al siguiente (ver [Cascada de modelos](#cascada-de-modelos)) | Los 8 modelos de la tabla de abajo, en ese orden |
+| `models.providers` | Proveedores de respaldo compatibles con OpenAI (`name`, `base_url`, `api_key_env`, `models`), probados en orden cuando falla toda la cascada de Gemini. Se omiten si falta su clave | Sin definir (sin respaldo) |
 | `models.min_seconds_between_calls` | Segundos mínimos entre llamadas al modelo (limita la tasa) | `4.5` |
 | `min_score` | Puntaje mínimo (0 a 100) global para aceptar una oferta. `agents.scout.min_score` lo reemplaza | `70` |
 | `agent_timeout_seconds` | Tiempo máximo por agente, en segundos | `120` |
