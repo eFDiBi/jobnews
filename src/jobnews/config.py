@@ -151,8 +151,11 @@ class AppConfig(BaseModel):
     backup_keep: int = 14
     sync_url: Optional[str] = None
     cost_ceiling_usd: float = 0
+    # Telegram on-demand document generation: seconds to wait after a failed
+    # generation before the same application may be retried (Requirement 6.5).
+    generation_cooldown_seconds: int = 600
 
-    @field_validator("enrichment_timeout_hours", "cost_ceiling_usd")
+    @field_validator("enrichment_timeout_hours", "cost_ceiling_usd", "generation_cooldown_seconds")
     @classmethod
     def validate_non_negative(cls, v):
         if v < 0:

@@ -11,7 +11,11 @@ import io
 import json
 import logging
 import re
+import math
+import time
+import traceback
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, Optional
 
@@ -31,6 +35,36 @@ MARKDOWN = "Markdown"
 
 TELEGRAM_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
+# Statuses where generating missing Documents on demand is allowed.
+DRAFT_STAGE_STATUSES = ("found", "needs_human")
+
+DEFAULT_GENERATION_COOLDOWN_SECONDS = 600
+
+_NOT_AVAILABLE_TEXT = "La generación de documentos no está disponible en este proceso."
+_PROGRESS_TEXT = (
+    "Generando el CV y la carta de la postulación #{app_id}. "
+    "Puede tardar varios minutos; te aviso acá cuando estén listos."
+)
+_QUEUED_TEXT = (
+    "Hay otra generación en curso, así que tu pedido para la postulación #{app_id} quedó en cola. "
+    "Puede tardar varios minutos; te aviso acá cuando estén listos."
+)
+_INTERNAL_ERROR_TEXT = (
+    "No se generaron el CV y la carta de la postulación #{app_id}: "
+    "ocurrió un error interno. Revisá los logs del daemon."
+)
+# Rejections before any generation ran: they never start the cooldown.
+_NON_FAILURE_KINDS = ("not_found", "status_not_allowed")
+
+
+@dataclass
+class _Generation:
+    """A running or queued on-demand generation for one application."""
+
+    task: Any
+    started_at: float  # time.monotonic()
+
+
 _CALLBACK_RE = re.compile(r"([A-Za-z_]+):([0-9]+)", re.ASCII)
 
 
@@ -45,6 +79,30 @@ def parse_callback(data: str) -> tuple[str, int]:
     if match is None:
         raise ValueError("malformed callback data")
     return match.group(1), int(match.group(2))
+
+
+REINTENTAR_USAGE = (
+    "Uso: /reintentar <id>\n"
+    "Ejemplo: /reintentar 12\n"
+    "Envía el CV y la carta de la postulación; si faltan, los genera."
+)
+
+# (command, description): single source for the /start help and the command menu.
+BOT_COMMANDS = (
+    ("status", "Reporte de estado"),
+    ("revisar", "Borradores para aprobar"),
+    ("postular", "Formularios listos para enviar"),
+    ("manual", "Postulaciones para hacer a mano"),
+    ("entrevistas", "Dossiers de entrevista listos"),
+    ("agregar", "Agregar una oferta a mano"),
+    ("reintentar", "Reenviar o generar el CV y la carta de una postulación (/reintentar <id>)"),
+)
+
+
+def build_start_help() -> str:
+    lines = ["Comandos disponibles:"]
+    lines.extend(f"/{name} - {description}" for name, description in BOT_COMMANDS)
+    return "\n".join(lines)
 
 
 AGREGAR_HELP = (
@@ -186,6 +244,7 @@ class TelegramControlPlane:
         allowed_chat_id: str,
         application_factory: Optional[Callable[[str], Any]] = None,
         run_tailor: Optional[Callable[[], Awaitable[Any]]] = None,
+        run_one_tailor: Optional[Callable[[int], Awaitable[Any]]] = None,
     ) -> None:
         self.db = db
         self.brain = brain
@@ -197,6 +256,26 @@ class TelegramControlPlane:
         self.application: Any = None
         self._run_tailor = run_tailor
         self._background_tasks: set = set()
+        self._run_one_tailor = run_one_tailor
+        self._generations: Dict[int, _Generation] = {}
+        self._tailor_lock: Optional[asyncio.Lock] = None
+        self._last_failure_at: Dict[int, float] = {}
+        cooldown = getattr(config, "generation_cooldown_seconds", DEFAULT_GENERATION_COOLDOWN_SECONDS)
+        self._cooldown_seconds: int = (
+            cooldown if isinstance(cooldown, int) and not isinstance(cooldown, bool) and cooldown >= 0
+            else DEFAULT_GENERATION_COOLDOWN_SECONDS
+        )
+
+    def set_run_one_tailor(self, run_one_tailor: Optional[Callable[[int], Awaitable[Any]]]) -> None:
+        """Late-bind the single-application Tailor trigger."""
+        self._run_one_tailor = run_one_tailor
+
+    def set_tailor_lock(self, lock: Optional[asyncio.Lock]) -> None:
+        """Share the Tailor_Lock so the Progress_Notice can say the request is queued.
+
+        Only read (``locked()``); acquiring it stays in the ``run_one_tailor`` wrapper.
+        """
+        self._tailor_lock = lock
 
     def set_run_tailor(self, run_tailor: Optional[Callable[[], Awaitable[Any]]]) -> None:
         """Late-bind the Tailor trigger (the scheduler exists after the plane)."""
@@ -274,6 +353,25 @@ class TelegramControlPlane:
             return
         for item in items:
             await self.send_manual_apply_card(context, self._chat_id_of(update), item)
+
+    async def cmd_start(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        await update.message.reply_text(build_start_help())
+
+    async def cmd_reintentar(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        message = update.message
+        raw_text = getattr(message, "text", None) or ""
+        parts = raw_text.split()
+        args = parts[1:] if parts and parts[0].startswith("/") else parts
+        if len(args) != 1 or not re.fullmatch(r"[0-9]+", args[0]):
+            await self._reply(context.bot, self._chat_id_of(update), REINTENTAR_USAGE, message)
+            return
+        await self.request_documents(
+            context, self._chat_id_of(update), int(args[0]), message, source="reintentar"
+        )
 
     async def cmd_agregar(self, update: Any, context: Any) -> None:
         if not self._is_authorized(self._chat_id_of(update)):
@@ -429,57 +527,295 @@ class TelegramControlPlane:
         return _redacting(getattr(self.application, "bot", None))
 
     # -- documents on demand ----------------------------------------------
-    async def _reply(self, bot: Any, chat_id: Any, text: str) -> None:
-        """Plain-text message through the (redacting) bot."""
+    @staticmethod
+    def _is_reply_target_missing(exc: BaseException) -> bool:
+        """True when Telegram rejected a send because the replied-to message is gone."""
+        if type(exc).__name__ != "BadRequest":
+            return False
+        text = str(exc).lower()
+        return "repl" in text and "not found" in text
+
+    async def _send_replying(
+        self, send: Callable[..., Awaitable[Any]], request_message: Any, **kwargs: Any
+    ) -> Any:
+        """Call a bot send method as a reply to ``request_message``.
+
+        Falls back to the same call without ``reply_to_message_id`` (and logs a
+        warning) when Telegram reports the replied-to message as missing.
+        """
+        message_id = getattr(request_message, "message_id", None)
+        if message_id is None:
+            return await send(**kwargs)
         try:
-            await bot.send_message(chat_id=chat_id, text=text)
+            return await send(reply_to_message_id=message_id, **kwargs)
+        except Exception as exc:
+            if not self._is_reply_target_missing(exc):
+                raise
+            logger.warning("El mensaje original ya no existe; se envía sin responder a él")
+            document = kwargs.get("document")
+            if hasattr(document, "seek"):
+                document.seek(0)
+            return await send(**kwargs)
+
+    async def _reply_to(self, bot: Any, chat_id: Any, request_message: Any, text: str) -> None:
+        """Plain-text reply linked to the Request_Message (Requirement 4)."""
+        await self._send_replying(bot.send_message, request_message, chat_id=chat_id, text=text)
+
+    async def _reply(self, bot: Any, chat_id: Any, text: str, request_message: Any = None) -> None:
+        """Plain-text message through the (redacting) bot; never raises."""
+        try:
+            await self._reply_to(bot, chat_id, request_message, text)
         except Exception as exc:
             logger.warning("No se pudo enviar el aviso: %s", type(exc).__name__)
 
-    async def send_documents(self, context_or_bot: Any, chat_id: Any, app_id: int) -> None:
+    def _generation_state(self, app_id: int) -> str:
+        """``"running"`` (in flight or queued), ``"cooldown"`` or ``"none"``."""
+        if app_id in self._generations:
+            return "running"
+        if self._remaining_cooldown_seconds(app_id) > 0:
+            return "cooldown"
+        return "none"
+
+    def _remaining_cooldown_seconds(self, app_id: int) -> int:
+        """Seconds left of the cooldown after the last failure (0 when none applies)."""
+        failed_at = self._last_failure_at.get(app_id)
+        if failed_at is None:
+            return 0
+        remaining = self._cooldown_seconds - (time.monotonic() - failed_at)
+        return max(0, math.ceil(remaining))
+
+    @staticmethod
+    def _has_documents(item: Dict[str, Any]) -> bool:
+        """Documents exist in the database: a stored CV path or a cover letter."""
+        if item.get("pdf_path"):
+            return True
+        try:
+            data = json.loads(item.get("tailor_json") or "{}")
+        except (ValueError, TypeError):
+            return False
+        letter = data.get("cover_letter") if isinstance(data, dict) else None
+        return isinstance(letter, str) and bool(letter.strip())
+
+    async def request_documents(
+        self, context_or_bot: Any, chat_id: Any, app_id: int, request_message: Any, source: str = "viewdocs"
+    ) -> None:
+        """Shared entry point for the ``viewdocs`` button and ``/reintentar``."""
+        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        item = self.db.get_by_id(app_id)
+        logger.info(
+            "Solicitud de documentos #%s (origen: %s, chat: %s, estado: %s)",
+            app_id, source, chat_id, item.get("status") if item else "no_encontrada",
+        )
+        if not item:
+            logger.info("Documentos #%s: decisión no_encontrada", app_id)
+            await self._reply(bot, chat_id, f"No encontré la postulación #{app_id}.", request_message)
+            return
+        if self._has_documents(item):
+            logger.info("Documentos #%s: decisión enviar_existentes", app_id)
+            await self.send_documents(context_or_bot, chat_id, app_id, request_message)
+            return
+        if self._run_one_tailor is None:
+            logger.info("Documentos #%s: decisión generación_no_disponible", app_id)
+            await self._reply(bot, chat_id, _NOT_AVAILABLE_TEXT, request_message)
+            return
+        status = item.get("status")
+        if status not in DRAFT_STAGE_STATUSES:
+            logger.info("Documentos #%s: decisión estado_no_permitido (%s)", app_id, status)
+            await self._reply(
+                bot, chat_id,
+                f"El estado actual de la postulación #{app_id} ({status}) no permite "
+                f"generar el CV y la carta.",
+                request_message,
+            )
+            return
+        if app_id in self._generations:
+            logger.info("Documentos #%s: decisión en_progreso", app_id)
+            await self._reply(
+                bot, chat_id,
+                f"Ya hay una generación en curso para la postulación #{app_id}. Esperá a que termine.",
+                request_message,
+            )
+            return
+        remaining = self._remaining_cooldown_seconds(app_id)
+        if remaining > 0:
+            minutes = math.ceil(remaining / 60)
+            logger.info("Documentos #%s: decisión cooldown (%ss restantes)", app_id, remaining)
+            await self._reply(
+                bot, chat_id,
+                f"La última generación de la postulación #{app_id} falló. "
+                f"Volvé a intentarlo en {minutes} min.",
+                request_message,
+            )
+            return
+        # No await between the in-progress check above and the registration below.
+        task = asyncio.ensure_future(
+            self._generate_in_background(bot, chat_id, app_id, request_message)
+        )
+        self._generations[app_id] = _Generation(task=task, started_at=time.monotonic())
+        task.add_done_callback(lambda t, a=app_id: self._release_generation(a, t))
+        logger.info("Documentos #%s: decisión iniciar_generación", app_id)
+
+    def _release_generation(self, app_id: int, task: Any) -> None:
+        current = self._generations.get(app_id)
+        if current is not None and current.task is task:
+            del self._generations[app_id]
+
+    async def _generate_in_background(
+        self, bot: Any, chat_id: Any, app_id: int, request_message: Any
+    ) -> None:
+        """Background generation: notice, run, then send the Documents or report the failure.
+
+        Never raises: every exception is logged at ERROR (stack trace redacted) and
+        reported as an internal error. The in-progress mark is released in ``finally``.
+        Neither CV text, cover letter text nor secrets are logged.
+        """
+        started = time.monotonic()
+        try:
+            try:
+                lock = self._tailor_lock
+                queued = lock is not None and lock.locked()
+                await self._reply(
+                    bot, chat_id,
+                    _QUEUED_TEXT.format(app_id=app_id) if queued else _PROGRESS_TEXT.format(app_id=app_id),
+                    request_message,
+                )
+                result = await self._run_one_tailor(app_id)
+                elapsed = time.monotonic() - started
+                if getattr(result, "success", False):
+                    self._last_failure_at.pop(app_id, None)
+                    logger.info(
+                        "Documentos #%s: generación exitosa (%.1f s)", app_id, elapsed
+                    )
+                    await self.send_documents(bot, chat_id, app_id, request_message)
+                    return
+                kind = getattr(result, "failure_kind", "") or "exception"
+                reason = getattr(result, "failure_reason", "") or ""
+                if kind not in _NON_FAILURE_KINDS:
+                    self._last_failure_at[app_id] = time.monotonic()
+                if kind == "state_transition_rejected":
+                    logger.error(
+                        "Documentos #%s: transición de estado rechazada: %s",
+                        app_id, redact_secrets(reason),
+                    )
+                logger.info(
+                    "Documentos #%s: generación fallida (%s): %s (%.1f s)",
+                    app_id, kind, redact_secrets(reason), elapsed,
+                )
+                violations = tuple(getattr(result, "violations", ()) or ())
+                await self._reply(
+                    bot, chat_id, self._failure_text(app_id, kind, reason, violations), request_message
+                )
+            except Exception:
+                elapsed = time.monotonic() - started
+                self._last_failure_at[app_id] = time.monotonic()
+                logger.error(
+                    "Documentos #%s: error inesperado en la generación (%.1f s)\n%s",
+                    app_id, elapsed, redact_secrets(traceback.format_exc()),
+                )
+                logger.info(
+                    "Documentos #%s: generación fallida (exception) (%.1f s)", app_id, elapsed
+                )
+                await self._reply(bot, chat_id, _INTERNAL_ERROR_TEXT.format(app_id=app_id), request_message)
+        except Exception:
+            # The reply itself failed; _reply never raises, so this is a last resort.
+            logger.error(
+                "Documentos #%s: fallo al reportar el resultado\n%s",
+                app_id, redact_secrets(traceback.format_exc()),
+            )
+        finally:
+            current = self._generations.get(app_id)
+            if current is not None and current.task is asyncio.current_task():
+                del self._generations[app_id]
+
+    @staticmethod
+    def _failure_text(app_id: int, kind: str, reason: str, violations: tuple) -> str:
+        """User-facing reply for a failed generation (Requirement 8)."""
+        if kind == "quota":
+            return (
+                f"No se generaron el CV y la carta de la postulación #{app_id}: "
+                f"la cuota gratuita de Gemini está agotada. Probá de nuevo más tarde."
+            )
+        if kind == "veto":
+            phrases = "\n".join(f"- {p}" for p in violations) or "- (sin detalle)"
+            return (
+                f"No se generaron el CV y la carta de la postulación #{app_id}: "
+                f"el texto generado fue rechazado por contener frases vetadas:\n{phrases}"
+            )
+        if kind == "not_found":
+            return f"No encontré la postulación #{app_id}."
+        if kind == "status_not_allowed":
+            return (
+                f"El estado actual de la postulación #{app_id} no permite generar el CV y la carta."
+            )
+        if kind == "cascade_exhausted":
+            detail = redact_secrets(reason) if reason else "ningún modelo devolvió un resultado"
+            return (
+                f"No se generaron el CV y la carta de la postulación #{app_id}. "
+                f"Motivo: {detail}"
+            )
+        return _INTERNAL_ERROR_TEXT.format(app_id=app_id)
+
+    async def send_documents(
+        self, context_or_bot: Any, chat_id: Any, app_id: int, request_message: Any = None
+    ) -> None:
         """Send the tailored CV, then the cover letter, for one application."""
         bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
         item = self.db.get_by_id(app_id)
         if not item:
-            await self._reply(bot, chat_id, f"No encontré la postulación #{app_id}.")
+            await self._reply(bot, chat_id, f"No encontré la postulación #{app_id}.", request_message)
             return
         for step in (self._send_cv, self._send_cover_letter):
             try:
-                await step(bot, chat_id, item)
+                await step(bot, chat_id, item, request_message)
             except Exception as exc:
                 logger.warning("Fallo enviando documentos #%s: %s", app_id, type(exc).__name__)
-                await self._reply(bot, chat_id, "No pude enviar uno de los archivos.")
+                await self._reply(bot, chat_id, "No pude enviar uno de los archivos.", request_message)
 
     @staticmethod
     def _caption(kind: str, item: Dict[str, Any], note: str = "") -> str:
         text = f"{kind} #{item.get('id')} - {item.get('role_title')} - {item.get('company')}"
         return f"{text}\n{note}" if note else text
 
-    async def _send_cv(self, bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
+    async def _send_cv(
+        self, bot: Any, chat_id: Any, item: Dict[str, Any], request_message: Any = None
+    ) -> None:
         app_id = item.get("id")
         stored = item.get("pdf_path")
         path = artifact_path(stored) if stored else None
-        if path is None or not path.is_file():
+        if path is None:
+            await self._reply(
+                bot, chat_id, f"El CV #{app_id} todavía no fue generado.", request_message
+            )
+            return
+        if not path.is_file():
+            # Documents recorded in the database but the file is missing from storage.
             await self._reply(
                 bot, chat_id,
                 f"El archivo del CV #{app_id} no está disponible (puede que aún no se haya subido).",
+                request_message,
             )
             return
         if path.stat().st_size > TELEGRAM_MAX_UPLOAD_BYTES:
-            await self._reply(bot, chat_id, f"El CV #{app_id} es demasiado grande para enviarlo.")
+            await self._reply(
+                bot, chat_id, f"El CV #{app_id} es demasiado grande para enviarlo.", request_message
+            )
             return
         note = "" if path.suffix.lower() == ".pdf" else "PDF no disponible: se envía la versión HTML."
         try:
             with open(path, "rb") as fh:
-                await bot.send_document(
+                await self._send_replying(
+                    bot.send_document, request_message,
                     chat_id=chat_id, document=fh, filename=path.name,
                     caption=self._caption("CV", item, note),
                 )
+            logger.info("Documentos #%s: documento enviado (cv)", app_id)
         except Exception as exc:
             logger.warning("Fallo al subir el CV #%s: %s", app_id, type(exc).__name__)
-            await self._reply(bot, chat_id, f"No pude enviar el CV #{app_id}.")
+            await self._reply(bot, chat_id, f"No pude enviar el CV #{app_id}.", request_message)
 
-    async def _send_cover_letter(self, bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
+    async def _send_cover_letter(
+        self, bot: Any, chat_id: Any, item: Dict[str, Any], request_message: Any = None
+    ) -> None:
         app_id = item.get("id")
         try:
             data = json.loads(item.get("tailor_json") or "{}")
@@ -487,7 +823,9 @@ class TelegramControlPlane:
         except (ValueError, TypeError):
             text = None
         if not isinstance(text, str) or not text.strip():
-            await self._reply(bot, chat_id, f"No hay carta de presentación disponible para #{app_id}.")
+            await self._reply(
+                bot, chat_id, f"No hay carta de presentación disponible para #{app_id}.", request_message
+            )
             return
         caption = self._caption("Carta de presentación", item)
         path = ensure_cover_letter_pdf(
@@ -496,21 +834,27 @@ class TelegramControlPlane:
         try:
             if path is not None:
                 if path.stat().st_size > TELEGRAM_MAX_UPLOAD_BYTES:
-                    await self._reply(bot, chat_id, f"La carta #{app_id} es demasiado grande para enviarla.")
+                    await self._reply(
+                        bot, chat_id, f"La carta #{app_id} es demasiado grande para enviarla.",
+                        request_message,
+                    )
                     return
                 with open(path, "rb") as fh:
-                    await bot.send_document(
+                    await self._send_replying(
+                        bot.send_document, request_message,
                         chat_id=chat_id, document=fh, filename=path.name, caption=caption,
                     )
             else:
                 buf = io.BytesIO(text.encode("utf-8"))
                 buf.name = f"Carta_{app_id}.txt"
-                await bot.send_document(
+                await self._send_replying(
+                    bot.send_document, request_message,
                     chat_id=chat_id, document=buf, filename=buf.name, caption=caption,
                 )
+            logger.info("Documentos #%s: documento enviado (carta)", app_id)
         except Exception as exc:
             logger.warning("Fallo al subir la carta #%s: %s", app_id, type(exc).__name__)
-            await self._reply(bot, chat_id, f"No pude enviar la carta #{app_id}.")
+            await self._reply(bot, chat_id, f"No pude enviar la carta #{app_id}.", request_message)
 
     # -- callbacks ---------------------------------------------------------
     # action -> (new status, DB note, text appended to the card)
@@ -553,7 +897,7 @@ class TelegramControlPlane:
             logger.warning("Ignoring malformed callback data")
             return
         if action == "viewdocs":
-            await self.send_documents(context, chat_id, app_id)
+            await self.request_documents(context, chat_id, app_id, message, source="viewdocs")
             return
 
         try:
@@ -587,12 +931,14 @@ class TelegramControlPlane:
             logger.warning("python-telegram-bot is not installed; Telegram control plane disabled")
             return None
         app = self._application_factory(self._token)
+        app.add_handler(CommandHandler("start", self.cmd_start))
         app.add_handler(CommandHandler("status", self.cmd_status))
         app.add_handler(CommandHandler("revisar", self.cmd_revisar))
         app.add_handler(CommandHandler("postular", self.cmd_postular))
         app.add_handler(CommandHandler("manual", self.cmd_manual))
         app.add_handler(CommandHandler("entrevistas", self.cmd_entrevistas))
         app.add_handler(CommandHandler("agregar", self.cmd_agregar))
+        app.add_handler(CommandHandler("reintentar", self.cmd_reintentar))
         app.add_handler(CallbackQueryHandler(self.handle_callback))
         self.application = app
         return app
@@ -604,9 +950,20 @@ class TelegramControlPlane:
             return False
         await app.initialize()
         await app.start()
+        await self._publish_command_menu(app)
         await self._start_polling_with_backoff(app)
         logger.info("Telegram bot polling started")
         return True
+
+    async def _publish_command_menu(self, app: Any) -> None:
+        """Register the command menu with Telegram; a failure only logs a warning."""
+        set_commands = getattr(getattr(app, "bot", None), "set_my_commands", None)
+        if set_commands is None:
+            return
+        try:
+            await set_commands([(name, description) for name, description in BOT_COMMANDS])
+        except Exception as exc:
+            logger.warning("No se pudo publicar el menú de comandos: %s", type(exc).__name__)
 
     @staticmethod
     def _is_conflict(exc: BaseException) -> bool:

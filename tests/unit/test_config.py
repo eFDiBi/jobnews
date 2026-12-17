@@ -198,3 +198,24 @@ class TestModelsCascade:
         """A whitespace-only cascade entry is rejected at load (Req 2.2)."""
         with pytest.raises(ValidationError):
             ModelsConfig(fast="f", reasoning="r", cascade=["   "])
+
+
+# ---------------------------------------------------------------------------
+# Generation cooldown (Requirement 6.5)
+# ---------------------------------------------------------------------------
+
+class TestGenerationCooldownSeconds:
+    def test_default_is_600(self):
+        """generation_cooldown_seconds defaults to 600 (Req 6.5)."""
+        cfg = AppConfig(**_minimal_app_config())
+        assert cfg.generation_cooldown_seconds == 600
+
+    def test_custom_value_is_used(self):
+        """A custom generation_cooldown_seconds value is preserved (Req 6.5)."""
+        cfg = AppConfig(**_minimal_app_config(generation_cooldown_seconds=120))
+        assert cfg.generation_cooldown_seconds == 120
+
+    def test_negative_value_raises(self):
+        """A negative generation_cooldown_seconds is rejected at load (Req 6.5)."""
+        with pytest.raises(ValidationError):
+            AppConfig(**_minimal_app_config(generation_cooldown_seconds=-1))

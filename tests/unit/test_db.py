@@ -436,3 +436,100 @@ def test_needs_human_cannot_return_to_approved():
     """A blocked application must never be picked up again by Apply."""
     from jobnews.db import TRANSITION_GRAPH
     assert "approved" not in TRANSITION_GRAPH["needs_human"]
+
+
+# ---------------------------------------------------------------------------
+# save_tailor_draft_validated and same-state note update
+# Requirements: 9.1, 9.2, 9.3
+# ---------------------------------------------------------------------------
+
+def _make_tailor_output():
+    from jobnews.models import FitAnalysis, TailorOutput
+
+    return TailorOutput(
+        brand_color_hex="#0050C3",
+        tailored_headline="Engineer",
+        tailored_summary="Summary.",
+        selected_metric_ids=["M01"],
+        adapted_metrics=["Metric"],
+        selected_experience=[],
+        selected_skills=["Python"],
+        cover_letter="Dear Hiring Manager.",
+        fit_analysis=FitAnalysis(strengths=["A"], gaps=[]),
+    )
+
+
+def _force_status(db: TrackerDB, app_id: int, status: str) -> None:
+    conn = sqlite3.connect(db.db_path)
+    try:
+        conn.execute("UPDATE applications SET status = ? WHERE id = ?", (status, app_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class TestSaveTailorDraftValidated:
+    @pytest.mark.parametrize("start", ["found", "needs_human"])
+    def test_success_from_allowed_status(self, db: TrackerDB, start: str) -> None:
+        app_id = _insert(db)
+        _force_status(db, app_id, start)
+
+        db.save_tailor_draft_validated(app_id, _make_tailor_output(), "/tmp/cv.pdf", "/tmp/gaps.md", "#112233")
+
+        row = db.get_by_id(app_id)
+        assert row["status"] == "drafted"
+        assert row["pdf_path"] == "/tmp/cv.pdf"
+        assert row["gaps_report_path"] == "/tmp/gaps.md"
+        assert row["tailor_json"]
+        assert row["brand_color"] == "#112233"
+
+    @pytest.mark.parametrize("start", ["applied", "discarded", "closed_rejected"])
+    def test_rejected_from_past_draft_status(self, db: TrackerDB, start: str) -> None:
+        app_id = _insert(db)
+        _force_status(db, app_id, start)
+
+        with pytest.raises(StateTransitionError):
+            db.save_tailor_draft_validated(app_id, _make_tailor_output(), "/tmp/cv.pdf", "/tmp/gaps.md", "#112233")
+
+        row = db.get_by_id(app_id)
+        assert row["status"] == start
+        assert row["pdf_path"] is None
+        assert row["tailor_json"] is None
+        assert db.get_transition_history(app_id) == []
+
+    def test_missing_row_rejected(self, db: TrackerDB) -> None:
+        with pytest.raises(StateTransitionError):
+            db.save_tailor_draft_validated(9999, _make_tailor_output(), "/tmp/cv.pdf", "/tmp/gaps.md", "#112233")
+
+    def test_status_history_row_records_real_from_status(self, db: TrackerDB) -> None:
+        app_id = _insert(db)
+        _force_status(db, app_id, "needs_human")
+
+        db.save_tailor_draft_validated(app_id, _make_tailor_output(), "/tmp/cv.pdf", "/tmp/gaps.md", "#112233")
+
+        history = db.get_transition_history(app_id)
+        assert len(history) == 1
+        assert history[0]["from_status"] == "needs_human"
+        assert history[0]["to_status"] == "drafted"
+
+    def test_graph_still_rejects_needs_human_to_drafted(self, db: TrackerDB) -> None:
+        app_id = _insert(db)
+        _force_status(db, app_id, "needs_human")
+        with pytest.raises(StateTransitionError):
+            db.update_status(app_id, "drafted")
+
+
+class TestSameStateNoteUpdate:
+    def test_needs_human_to_needs_human_updates_note_and_history(self, db: TrackerDB) -> None:
+        app_id = _insert(db)
+        db.update_status(app_id, "needs_human", "first failure")
+
+        assert db.update_status(app_id, "needs_human", "second failure") is True
+
+        row = db.get_by_id(app_id)
+        assert row["status"] == "needs_human"
+        assert row["notes"] == "second failure"
+        history = db.get_transition_history(app_id)
+        assert history[-1]["from_status"] == "needs_human"
+        assert history[-1]["to_status"] == "needs_human"
+        assert history[-1]["note"] == "second failure"

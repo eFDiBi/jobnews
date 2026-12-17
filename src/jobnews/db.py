@@ -7,7 +7,7 @@ import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Sequence, Set
 
 from jobnews.models import ConfigurationError, ScoutEvaluation, StateTransitionError, TailorOutput  # noqa: F401
 
@@ -468,37 +468,71 @@ class TrackerDB:
             row = cur.fetchone()
             return dict(row) if row else None
 
-    def save_tailor_draft(
+    def save_tailor_draft_validated(
         self,
         app_id: int,
         tailor_data: TailorOutput,
         pdf_path: str,
         gaps_report_path: str,
         resolved_brand_color: str,
+        allowed_from: Sequence[str] = ("found", "needs_human"),
     ) -> None:
-        now = datetime.now(timezone.utc).isoformat()
-        with self._connect() as conn:
-            conn.execute(
-                """
-                UPDATE applications
-                SET status = 'drafted',
-                    tailor_json = ?,
-                    pdf_path = ?,
-                    gaps_report_path = ?,
-                    brand_color = COALESCE(NULLIF(brand_color, ''), ?),
-                    updated_at = ?
-                WHERE id = ?
-                """,
-                (
-                    tailor_data.model_dump_json(),
-                    pdf_path,
-                    gaps_report_path,
-                    resolved_brand_color,
-                    now,
-                    app_id,
-                ),
-            )
-            conn.commit()
+        """Save a tailor draft and set status='drafted', guarded by the current status.
+
+        The status read and the write happen in one write transaction. Raises
+        StateTransitionError if the current status is not in ``allowed_from``
+        (or the row does not exist). Records a status_history row with the real
+        from_status. TRANSITION_GRAPH is deliberately not consulted: this is the
+        dedicated recovery path for needs_human -> drafted.
+        """
+        conn = self._connect()
+        try:
+            conn.isolation_level = None  # explicit transaction control
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                row = conn.execute("SELECT status FROM applications WHERE id = ?", (app_id,)).fetchone()
+                current_status = row["status"] if row else "<missing>"
+                if row is None or current_status not in allowed_from:
+                    logger.warning(
+                        "Blocked tailor draft save app_id=%s: %r → 'drafted'", app_id, current_status
+                    )
+                    raise StateTransitionError(app_id, current_status, "drafted")
+
+                now = datetime.now(timezone.utc).isoformat()
+                conn.execute(
+                    """
+                    UPDATE applications
+                    SET status = 'drafted',
+                        tailor_json = ?,
+                        pdf_path = ?,
+                        gaps_report_path = ?,
+                        brand_color = COALESCE(NULLIF(brand_color, ''), ?),
+                        updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        tailor_data.model_dump_json(),
+                        pdf_path,
+                        gaps_report_path,
+                        resolved_brand_color,
+                        now,
+                        app_id,
+                    ),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO status_history (app_id, from_status, to_status, note, changed_at)
+                    VALUES (?, ?, 'drafted', NULL, ?)
+                    """,
+                    (app_id, current_status, now),
+                )
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+        finally:
+            conn.close()
 
     def update_html_path(self, app_id: int, html_path: str) -> None:
         now = datetime.now(timezone.utc).isoformat()
@@ -538,7 +572,7 @@ class TrackerDB:
                 current_status = row["status"]
                 if expected_status is not None and current_status != expected_status:
                     raise StaleStatusError(app_id, expected_status, current_status)
-                if new_status not in TRANSITION_GRAPH.get(current_status, set()):
+                if new_status != current_status and new_status not in TRANSITION_GRAPH.get(current_status, set()):
                     logger.warning(
                         "Blocked state transition app_id=%s: %r → %r",
                         app_id,

@@ -1,0 +1,759 @@
+{
+  "pbtResults": {
+    "4.4 Write property test for Property 13: `run_one` is a no-op for Past_Draft_Status applications": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460156967
+    },
+    "4.3 Write property test for Property 5: single-application operation and batch run agree": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460177018
+    },
+    "4.6 Write property test for Property 19: `run_one` result matches the real outcome": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460187533
+    },
+    "4.5 Write property test for Property 18: `run_one` ignores `max_daily_drafts` and never touches other applications": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460232270
+    },
+    "6.11 Write property test for Property 3: request handling never blocks the event loop": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460656382
+    },
+    "6.5 Write property test for Property 1: existing documents are always sent": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460658231
+    },
+    "6.15 Write property test for Property 4: successful generation yields `drafted` and sends the Documents": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460702877
+    },
+    "6.6 Write property test for Property 2: generation starts exactly for Draft_Stage_Status applications without Documents": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460763315
+    },
+    "6.12 Write property test for Property 9: the Tailor_Lock has at most one holder": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460765662
+    },
+    "6.16 Write property test for Property 14: any Generation_Failure is reported and demoted to `needs_human`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460825381
+    },
+    "6.13 Write property test for Property 10: duplicate requests never start a second generation": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460863569
+    },
+    "6.7 Write property test for Property 6: `/reintentar` and `viewdocs` are equivalent": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460888047
+    },
+    "6.17 Write property test for Property 15: veto replies list every detected phrase": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460904724
+    },
+    "6.8 Write property test for Property 7: invalid `/reintentar` arguments yield a usage reply": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460945548
+    },
+    "6.14 Write property test for Property 11: the cooldown gate depends on outcome and elapsed time": {
+      "status": "passed",
+      "lastRunTimestamp": 1797460978999
+    },
+    "6.9 Write property test for Property 8: every reply is linked to its Request_Message": {
+      "status": "passed",
+      "lastRunTimestamp": 1797461023793
+    },
+    "6.10 Write property test for Property 12: Past_Draft_Status applications never generate and the reply names the status": {
+      "status": "passed",
+      "lastRunTimestamp": 1797461137060
+    },
+    "6.20 Write property test for Property 20: secrets never reach a log record": {
+      "status": "passed",
+      "lastRunTimestamp": 1797461357851
+    }
+  },
+  "executionHistory": {
+    "1.1 Add the cooldown setting (default 600 seconds, rejects values below 0) to the Telegram or Tailor section of the config model in `src/jobnews/config.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459870650
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459875968
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459929060
+      }
+    ],
+    "1.2 Write example tests for the default value, a custom value and an invalid value in `tests/unit/test_config.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459870731
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459932668
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459989449
+      }
+    ],
+    "2.1 Implement `TrackerDB.save_tailor_draft_validated` and the same-state allowance in `update_status`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459870767
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459878079
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459929684
+      }
+    ],
+    "2.2 Write unit tests in `tests/unit/test_db.py` for the validated save": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459870816
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459934279
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459989963
+      }
+    ],
+    "3. Checkpoint - config and database layer": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459870906
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459992893
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460021522
+      }
+    ],
+    "4.1 Add the `GenerationResult` dataclass and extract the per-row body of `run()` into a shared helper `_process_one`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459870950
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460025622
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460089613
+      }
+    ],
+    "4.2 Implement `TailorAgent.run_one(app_id)`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459870982
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460093294
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460114669
+      }
+    ],
+    "4.3 Write property test for Property 5: single-application operation and batch run agree": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871015
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460119029
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460240141
+      }
+    ],
+    "4.4 Write property test for Property 13: `run_one` is a no-op for Past_Draft_Status applications": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871055
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460120834
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460241051
+      }
+    ],
+    "4.5 Write property test for Property 18: `run_one` ignores `max_daily_drafts` and never touches other applications": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871094
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460122984
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460241736
+      }
+    ],
+    "4.6 Write property test for Property 19: `run_one` result matches the real outcome": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871129
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460124831
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460242837
+      }
+    ],
+    "4.7 Write unit tests for `run_one` in `tests/unit/test_tailor_run_one_examples.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871165
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460126468
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460243431
+      }
+    ],
+    "5. Checkpoint - Tailor_Agent": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871198
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460246346
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460325570
+      }
+    ],
+    "6.1 Add the request pipeline to `TelegramControlPlane` in `src/jobnews/telegram_bot.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871232
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460330350
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460430926
+      }
+    ],
+    "6.2 Implement the background generation task in `src/jobnews/telegram_bot.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871297
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460435313
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460503827
+      }
+    ],
+    "6.3 Add the `/reintentar` command and route the `viewdocs` callback through `request_documents`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871333
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460507563
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460612144
+      }
+    ],
+    "6.4 Wire the single-application trigger in `src/jobnews/cli.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871366
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460509944
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460611406
+      }
+    ],
+    "6.5 Write property test for Property 1: existing documents are always sent": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871400
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460616151
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460730675
+      }
+    ],
+    "6.6 Write property test for Property 2: generation starts exactly for Draft_Stage_Status applications without Documents": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871433
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460738119
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460835462
+      }
+    ],
+    "6.7 Write property test for Property 6: `/reintentar` and `viewdocs` are equivalent": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871519
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460842199
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460915775
+      }
+    ],
+    "6.8 Write property test for Property 7: invalid `/reintentar` arguments yield a usage reply": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871549
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460919747
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460987887
+      }
+    ],
+    "6.9 Write property test for Property 8: every reply is linked to its Request_Message": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871584
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460994033
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461110436
+      }
+    ],
+    "6.10 Write property test for Property 12: Past_Draft_Status applications never generate and the reply names the status": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871618
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461114843
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461368179
+      }
+    ],
+    "6.11 Write property test for Property 3: request handling never blocks the event loop": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871650
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460618247
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460731446
+      }
+    ],
+    "6.12 Write property test for Property 9: the Tailor_Lock has at most one holder": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871684
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460740244
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460836486
+      }
+    ],
+    "6.13 Write property test for Property 10: duplicate requests never start a second generation": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871717
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460844256
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460913995
+      }
+    ],
+    "6.14 Write property test for Property 11: the cooldown gate depends on outcome and elapsed time": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871750
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460922139
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460988978
+      }
+    ],
+    "6.15 Write property test for Property 4: successful generation yields `drafted` and sends the Documents": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871784
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460620380
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460732230
+      }
+    ],
+    "6.16 Write property test for Property 14: any Generation_Failure is reported and demoted to `needs_human`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871817
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460742400
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460838144
+      }
+    ],
+    "6.17 Write property test for Property 15: veto replies list every detected phrase": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871851
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460845991
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460914979
+      }
+    ],
+    "6.18 Write property test for Property 16: the legacy \"not yet uploaded\" wording never appears for never-generated Documents": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871884
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460924477
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460989690
+      }
+    ],
+    "6.19 Write property test for Property 17: a rejected validated-save transition is reported and logged": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871916
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460996124
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461109659
+      }
+    ],
+    "6.20 Write property test for Property 20: secrets never reach a log record": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871950
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461116827
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461367372
+      }
+    ],
+    "6.21 Write example tests in `tests/unit/test_telegram_on_demand_examples.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459871983
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460622786
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460733265
+      }
+    ],
+    "7.1 Document `/reintentar <id>`, on-demand generation from `viewdocs`, the Generation_Cooldown and the failure messages in `docs/GUIA_USUARIO.md`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459872016
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460512151
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460610752
+      }
+    ],
+    "7.2 Add the Requirement 11 log messages to the troubleshooting section of `docs/GUIA_USUARIO.md` and document the cooldown setting and its default in `docs/GUIA_CONFIGURACION.md`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459872050
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460624913
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460734002
+      }
+    ],
+    "7.3 Extend the guide-consistency checks in `tests/unit/test_docs.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459872084
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460744457
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460837274
+      }
+    ],
+    "8. Final checkpoint": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459872116
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461371357
+      },
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461535611
+      }
+    ],
+    "1. Add the Generation_Cooldown setting": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459989483
+      }
+    ],
+    "2. Add the validated draft save and same-state note update in `src/jobnews/db.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797459989999
+      }
+    ],
+    "4. Implement single-application generation in `src/jobnews/agents/tailor.py`": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460243516
+      }
+    ],
+    "7. Update documentation": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797460837310
+      }
+    ],
+    "6. Implement the on-demand path in the Control_Plane": [
+      {
+        "executionId": "08845a7e-a40c-4632-8064-60b7993cfa92",
+        "chatSessionId": "sess_53dea7c2-ce8a-4d80-a9a3-ceb4b75c33fa",
+        "timestamp": 1797461368215
+      }
+    ]
+  }
+}
