@@ -28,6 +28,7 @@ from jobnews.models import (
     TailorOutput,
     DifficultQuestion,
 )
+from jobnews.llm_providers import OpenAICompatProvider, ProviderError, text_response
 from jobnews.security import _normalize_hex_color, wrap_untrusted_text
 
 try:
@@ -61,6 +62,7 @@ class GeminiBrain:
     # Health counters read by BaseAgent.run_safe (class defaults also cover the stub brain).
     quota_errors = 0  # calls that ended in a quota (429) error after retries
     ok_calls = 0  # calls that succeeded
+    external_providers: tuple = ()  # fallback providers (Groq, OpenRouter...), tried after Gemini fails
 
     def __init__(self, config: AppConfig):
         self.api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -91,10 +93,42 @@ class GeminiBrain:
                 ", ".join(self.cascade),
                 self.min_interval,
             )
+            if self.external_providers:
+                logger.info(
+                    "Proveedores de respaldo: %s.", ", ".join(p.name for p in self.external_providers)
+                )
         except Exception as exc:
             raise ValueError(f"Error inicializando Gemini Client: {exc}") from exc
 
     def _generate_with_retry(self, model: str, contents: str, config_obj: Any, max_retries: int = 4) -> Any:
+        """Gemini cascade first; on billing/quota/availability failures, the external providers in order."""
+        quota_before = self.quota_errors
+        try:
+            return self._generate_gemini(model, contents, config_obj, max_retries)
+        except Exception as gemini_exc:
+            if not self.external_providers or _classify_error(gemini_exc) == "other":
+                raise
+            system = getattr(config_obj, "system_instruction", None) or ""
+            schema = getattr(config_obj, "response_schema", None)
+            temperature = getattr(config_obj, "temperature", None)
+            for provider in self.external_providers:
+                try:
+                    used_model, text = provider.generate(str(system), contents, schema, temperature)
+                except ProviderError as perr:
+                    logger.warning("[Provider-Fallback] %s", perr)
+                    continue
+                logger.warning(
+                    "[Provider-Fallback] Gemini unavailable (%s); answered by %s/%s.",
+                    _classify_error(gemini_exc),
+                    provider.name,
+                    used_model,
+                )
+                self.quota_errors = quota_before  # the work got done; do not flag the run as quota-failed
+                self.ok_calls += 1
+                return text_response(text)
+            raise gemini_exc
+
+    def _generate_gemini(self, model: str, contents: str, config_obj: Any, max_retries: int = 4) -> Any:
         """Respeta el RPM del Free Tier y recorre la Cascade_Chain.
 
         429/404 pasan al siguiente modelo sin dormir; 503 reintenta el mismo modelo

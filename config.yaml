@@ -32,6 +32,19 @@ agents:
 models:
   fast: "gemini-3.5-flash-lite"
   reasoning: "gemini-3.5-flash-lite"
+  # Fallback providers (OpenAI-compatible), tried in order when Gemini fails
+  # with billing (402), quota (429) or availability (503/404) errors.
+  # A provider is skipped when its API key env var is not set.
+  providers:
+    - name: groq
+      base_url: "https://api.groq.com/openai/v1"
+      api_key_env: GROQ_API_KEY
+      models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+      min_seconds_between_calls: 6.5  # free tier: 10 requests per minute
+    - name: openrouter
+      base_url: "https://openrouter.ai/api/v1"
+      api_key_env: OPENROUTER_API_KEY
+      models: ["openrouter/free"]
 
 cost_ceiling_usd: 1
 
