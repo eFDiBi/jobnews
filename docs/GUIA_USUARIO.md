@@ -4,6 +4,19 @@ Esta guía es para quien usa jobnews para buscar y postularse a empleos. Si quer
 
 > **Atención:** todos los valores de claves y tokens en esta guía son ejemplos (`AIza...`, `123456789:AAA...`, `<SYNC_TOKEN>`). Nunca pegues un valor real en un archivo que se commitea ni en un chat.
 
+## Contenido
+
+1. [Elegí tu escenario](#0-elegí-tu-escenario)
+2. [Antes de empezar: requisitos y cuentas](#1-antes-de-empezar-requisitos-y-cuentas)
+3. [Instalación](2-instalación)
+4. [Primera ejecución](3-primera-ejecución)
+5. [Actualización](#4-actualización)
+6. [Cómo usarlo: de la alerta a la entrevista](#5-cómo-usarlo-de-la-alerta-a-la-entrevista)
+7. [Mantenimiento](#6-mantenimiento)
+8. [Preguntas frecuentes](#7-problemas-frecuentes)
+
+---
+
 ## 0. Elegí tu escenario
 
 Elegí uno. Cada sección de esta guía indica a qué escenario pertenece.
