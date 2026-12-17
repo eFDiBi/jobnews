@@ -669,6 +669,30 @@ def _press_viewdocs(plane, data):
     return upd.callback_query
 
 
+def _viewdocs_lang(plane, db, tmp_path, monkeypatch, tailor):
+    import json as _json
+    app_id = _vd_setup(plane, db, tmp_path, monkeypatch)
+    with db._connect() as conn:
+        conn.execute("UPDATE applications SET tailor_json = ? WHERE id = ?", (_json.dumps(tailor), app_id))
+    calls = []
+    monkeypatch.setattr(telegram_bot, "ensure_cover_letter_pdf", lambda *a, **k: calls.append((a, k)))
+    _press_viewdocs(plane, f"viewdocs:{app_id}")
+    assert len(calls) == 1
+    a, k = calls[0]
+    return k.get("lang", a[4] if len(a) > 4 else None)
+
+
+def test_viewdocs_passes_stored_document_language(plane, db, tmp_path, monkeypatch):
+    lang = _viewdocs_lang(plane, db, tmp_path, monkeypatch,
+                          {"cover_letter": "Dear team", "document_language": "en"})
+    assert lang == "en"
+
+
+def test_viewdocs_legacy_tailor_json_defaults_to_es(plane, db, tmp_path, monkeypatch):
+    lang = _viewdocs_lang(plane, db, tmp_path, monkeypatch, {"cover_letter": "Hola"})
+    assert lang == "es"
+
+
 def test_viewdocs_application_not_found(plane):
     plane.application.bot = _DocBot()
     q = _press_viewdocs(plane, "viewdocs:9999")
@@ -818,7 +842,7 @@ def test_property_delivery_matrix(
             # --- letter artifact
             letter_name = f"Carta_x_{app_id}_abcd1234.pdf"
 
-            def fake_ensure(aid, comp, rol, text):
+            def fake_ensure(aid, comp, rol, text, lang="es"):
                 if letter_state == "pdf":
                     (out / letter_name).write_bytes(b"y" * 10)
                     return out / letter_name

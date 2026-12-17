@@ -119,6 +119,11 @@ def validate_no_veto_phrases(tailor_output: Any, veto_phrases: List[str]) -> Lis
             " ".join(tailor_output.adapted_metrics),
             tailor_output.cover_letter,
             " ".join(b for exp in tailor_output.selected_experience for b in exp.bullets),
+            " ".join(getattr(tailor_output, "tailored_education", None) or []),
+            " ".join(
+                f"{lang.language} {lang.level}"
+                for lang in (getattr(tailor_output, "tailored_languages", None) or [])
+            ),
         ]
     ).lower()
 

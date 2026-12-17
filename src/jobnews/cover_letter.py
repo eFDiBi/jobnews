@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Optional
 
 from jobnews.config import artifact_path
+from jobnews.doc_language import normalize_language
 
 logger = logging.getLogger(__name__)
 
 _TEMPLATE = """<!DOCTYPE html>
-<html lang="es">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <title>{title}</title>
@@ -29,7 +30,9 @@ p {{ margin: 0 0 12pt 0; }}
 """
 
 
-def build_cover_letter_html(text: str, company: str, role_title: str) -> str:
+def build_cover_letter_html(
+    text: str, company: str, role_title: str, lang: str = "es"
+) -> str:
     """HTML for the letter. The text is escaped and no words are added to the body."""
     normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
     blocks = [b for b in re.split(r"\n\s*\n", normalized) if b.strip()]
@@ -38,7 +41,7 @@ def build_cover_letter_html(text: str, company: str, role_title: str) -> str:
         for block in blocks
     ]
     title = html.escape(f"{role_title} - {company}".strip(" -"))
-    return _TEMPLATE.format(title=title, body="\n".join(paragraphs))
+    return _TEMPLATE.format(lang=html.escape(normalize_language(lang)), title=title, body="\n".join(paragraphs))
 
 
 def cover_letter_filename(app_id: int, company: str, text: str) -> str:
@@ -49,7 +52,7 @@ def cover_letter_filename(app_id: int, company: str, text: str) -> str:
 
 
 def ensure_cover_letter_pdf(
-    app_id: int, company: str, role_title: str, text: str
+    app_id: int, company: str, role_title: str, text: str, lang: str = "es"
 ) -> Optional[Path]:
     """Return the letter PDF path, rendering it if needed; None when rendering is unavailable."""
     path = artifact_path(cover_letter_filename(app_id, company, text))
@@ -64,7 +67,9 @@ def ensure_cover_letter_pdf(
 
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        weasyprint.HTML(string=build_cover_letter_html(text, company, role_title)).write_pdf(str(path))
+        weasyprint.HTML(
+            string=build_cover_letter_html(text, company, role_title, lang)
+        ).write_pdf(str(path))
     except Exception as exc:
         logger.warning(
             "Fallo al renderizar la carta (app_id=%s): %s", app_id, type(exc).__name__

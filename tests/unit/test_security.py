@@ -126,6 +126,18 @@ class TestValidateNoVetoPhrases:
             f"Expected phrase {phrase!r} to be flagged but got: {violations}"
         )
 
+    def test_veto_phrase_in_education_and_languages_detected(self):
+        """Veto phrases in tailored_education and tailored_languages are flagged."""
+        from jobnews.models import LanguageEntry
+
+        output = _make_tailor_output(
+            tailored_education=["Máster, resultados extraordinarios"],
+            tailored_languages=[LanguageEntry(language="Inglés", level="nativo")],
+        )
+        violations = validate_no_veto_phrases(output, ["resultados extraordinarios", "inglés nativo"])
+        assert "resultados extraordinarios" in violations
+        assert "inglés nativo" in violations
+
     def test_detection_is_case_insensitive(self):
         """Veto phrase detection must be case-insensitive."""
         output = _make_tailor_output(tailored_headline="INGLÉS AVANZADO en comunicación.")

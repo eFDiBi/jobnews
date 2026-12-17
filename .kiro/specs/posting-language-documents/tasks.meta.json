@@ -1,0 +1,237 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Create `src/jobnews/doc_language.py` with `SUPPORTED_LANGUAGES`, `DEFAULT_LANGUAGE`, `normalize_language`, `SECTION_LABELS` (es, en, pt; keys profile, metrics, experience, skills, education, languages) and `section_label`": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384660
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513391729
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513434090
+      }
+    ],
+    "1.2 Extend `TailorOutput` in `src/jobnews/models.py` with `document_language` (default `es`, normalizing validator), `tailored_education` and `tailored_languages` (new `LanguageEntry` model), all with defaults": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384699
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513438918
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513602286
+      }
+    ],
+    "2.1 Update the `tailor_cv` system prompt in `src/jobnews/llm_client.py`: add the language rule (detect `es`/`en`/`pt`, `es` otherwise), write all CV text, letter greeting and closing, `tailored_education` and `tailored_languages` in that language, and add the faithful-translation exception to rule 1": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384744
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513607856
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513680415
+      }
+    ],
+    "2.2 Set `document_language` in the simulated client `tailor_cv` from the posting title and description": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384778
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513688782
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513969622
+      }
+    ],
+    "2.3 Extend `validate_no_veto_phrases` in `src/jobnews/security.py` to scan `tailored_education` and `tailored_languages`": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384811
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513609431
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513681221
+      }
+    ],
+    "3. Checkpoint": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384907
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513993423
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797514940709
+      }
+    ],
+    "4.1 Update `render_executive_cv_pdf` in `src/jobnews/renderer.py` to use `section_label`, set `<html lang>`, and use `tailored_education` / `tailored_languages` with fallback to `cv_master`": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384943
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513611832
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513682249
+      }
+    ],
+    "4.2 Add a `lang` parameter (default `es`) to `build_cover_letter_html` and `ensure_cover_letter_pdf` in `src/jobnews/cover_letter.py`; keep the body path unchanged": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513384978
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513613716
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513682918
+      }
+    ],
+    "4.3 Pass the stored `document_language` from `tailor_json` to `ensure_cover_letter_pdf` in `_send_cover_letter` in `src/jobnews/telegram_bot.py`": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513385011
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513973824
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513989619
+      }
+    ],
+    "5.1 Extend `tests/integration/test_tailor_agent.py`: fake brain returns `en`; assert `tailor_json` stores `en`, CV HTML and letter HTML both have `lang=\"en\"`, and Gaps_Report headings stay Spanish": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513385044
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797514944595
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797515028729
+      }
+    ],
+    "5.2 Add a Telegram test with fakes asserting the stored language reaches `ensure_cover_letter_pdf`, and a legacy `tailor_json` without the field renders with `es`": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513385124
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797514946411
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797515029325
+      }
+    ],
+    "5.3 Checkpoint": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513385157
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797515032659
+      },
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797515201025
+      }
+    ],
+    "1. Add the language module and extend the data model": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513602383
+      }
+    ],
+    "2. Make the LLM produce language-consistent output": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513969712
+      }
+    ],
+    "4. Render both documents in the Document_Language": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797513989694
+      }
+    ],
+    "5. Integration coverage and final checkpoint": [
+      {
+        "executionId": "54d8a3fc-c435-46cf-a274-ef8d415f933b",
+        "chatSessionId": "sess_4cde0455-6ab6-49e1-8a7d-e15312aecc56",
+        "timestamp": 1797515201070
+      }
+    ]
+  }
+}

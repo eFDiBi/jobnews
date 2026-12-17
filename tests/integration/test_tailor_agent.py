@@ -142,3 +142,41 @@ def test_timed_out_pending_is_processed_and_marked_skipped(env):
 
     row = db.get_by_id(app_id)
     assert row["status"] == "drafted" and row["enrichment_state"] == "skipped"
+
+
+class _EnglishBrain(StubGeminiBrain):
+    """Fake brain that always reports the posting language as English."""
+
+    def tailor_cv(self, cv_master, job_row, max_pages=2):
+        out = super().tailor_cv(cv_master, job_row, max_pages=max_pages)
+        return out.model_copy(update={"document_language": "en"})
+
+
+def test_english_posting_persists_language_and_keeps_gaps_report_spanish(env):
+    """Validates: Requirements 1.5, 5.1, 5.3"""
+    from jobnews.cover_letter import build_cover_letter_html
+
+    db, config, cv_master, app_id, out_dir = env
+    brain = _EnglishBrain(config)
+
+    assert _run(db, brain, cv_master, config) == [app_id]
+
+    row = db.get_by_id(app_id)
+    tailor_data = json.loads(row["tailor_json"])
+    assert tailor_data["document_language"] == "en"
+
+    cv_html = Path(row["html_path"]).read_text(encoding="utf-8")
+    assert '<html lang="en">' in cv_html
+
+    letter_html = build_cover_letter_html(
+        tailor_data["cover_letter"],
+        row["company"],
+        row["role_title"],
+        lang=tailor_data["document_language"],
+    )
+    assert '<html lang="en">' in letter_html
+
+    gaps = Path(row["gaps_report_path"]).read_text(encoding="utf-8")
+    assert "## 1. Fortalezas Alineadas" in gaps
+    assert "## 2. Análisis de Gaps (Honestidad Radical)" in gaps
+    assert "## 3. Carta de Presentación Sugerida" in gaps
