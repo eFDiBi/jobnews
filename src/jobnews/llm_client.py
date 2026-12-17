@@ -72,6 +72,9 @@ class GeminiBrain:
         self.cascade = config.models.cascade
         self.min_interval = config.models.min_seconds_between_calls
         self._last_call_ts = 0.0
+        self.external_providers = tuple(
+            p for p in (OpenAICompatProvider.from_config(c) for c in config.models.providers) if p
+        )
 
         if not GENAI_AVAILABLE:
             raise ValueError(
