@@ -71,6 +71,11 @@ class LanguageEntry(BaseModel):
 
 
 class TailorOutput(BaseModel):
+    # Declared first on purpose: structured output is generated in field order, so the
+    # model commits to the language before writing any of the text below.
+    document_language: str = Field(
+        default="es", description="es, en o pt: idioma del aviso. Todo el texto siguiente debe estar en este idioma."
+    )
     brand_color_hex: str = Field(
         description=(
             "Color hexadecimal (#RRGGBB) principal exacto del logo de la empresa en la publicación "
@@ -85,7 +90,6 @@ class TailorOutput(BaseModel):
     selected_skills: List[str] = Field(description="Habilidades clave tomadas únicamente de skills_inventory.hard_skills.")
     cover_letter: str = Field(description="Carta de presentación concisa (máx. 220 palabras) en el idioma del aviso.")
     fit_analysis: FitAnalysis
-    document_language: str = Field(default="es", description="es, en o pt: idioma del aviso.")
     tailored_education: List[str] = Field(default_factory=list)
     tailored_languages: List[LanguageEntry] = Field(default_factory=list)
 
