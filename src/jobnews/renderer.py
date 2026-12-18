@@ -301,6 +301,7 @@ def render_executive_cv_pdf(
 </html>
 """
 
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     html_path = OUTPUT_DIR / f"{base_filename}.html"
     html_path.write_text(html_content, encoding="utf-8")
 

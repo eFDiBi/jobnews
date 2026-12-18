@@ -1912,7 +1912,7 @@ Escenario Híbrido. La base `tracker.db` vive solo en la VM. La Mac no tiene bas
    tracker.db
    ```
 
-5. `[VM]` Arrancá el daemon. Crea la base vacía y el directorio `output_applications/`.
+5. `[VM]` Arrancá el daemon. Crea la base vacía. El directorio `output_applications/` se crea solo cuando se genera el primer CV (en versiones anteriores había que crearlo a mano con `sudo install -d -o jobnews -g jobnews -m 750 /var/lib/jobnews/output_applications`).
 
    ```bash
    sudo systemctl start jobnews-daemon
