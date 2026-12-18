@@ -396,6 +396,13 @@ class GeminiBrain:
             f"VACANTE OBJETIVO:\nEmpresa: {job_row['company']}\nPuesto: {job_row['role_title']}\n"
             f"{wrap_untrusted_text(job_row['raw_description'])}"
         )
+        feedback = str(job_row.get("regeneration_feedback") or "").strip()
+        if feedback:
+            prompt += (
+                "\n\nCOMENTARIOS DEL USUARIO SOBRE LA VERSIÓN ANTERIOR (aplícalos al reescribir; "
+                "las reglas 1 a 8 siguen vigentes y prevalecen: no inventes hechos ni cambies el idioma del aviso):\n"
+                f"<user_feedback>\n{feedback}\n</user_feedback>"
+            )
 
         result = None
         for attempt in (1, 2):

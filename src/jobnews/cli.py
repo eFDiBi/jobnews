@@ -40,7 +40,7 @@ from jobnews.roles import Role, agents_for_role, resolve_role, set_active_role
 
 logger = logging.getLogger(__name__)
 
-MODES = ("once", "daemon", "demo", "backtest", "login", "worker", "backup", "restore", "add")
+MODES = ("once", "daemon", "demo", "backtest", "login", "worker", "backup", "restore", "add", "regenerate")
 # Modes added by the cloud-hybrid deployment.
 CLOUD_MODES = ("worker", "backup", "restore")
 
@@ -126,6 +126,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--enrich-top", type=int, default=0,
         help="In --mode backtest, read the full web description of the top N jobs with "
         "Playwright and rescore them (default: 0 = off).",
+    )
+    regen = parser.add_argument_group("--mode regenerate", "Regenerate the CV and cover letter of a drafted application.")
+    regen.add_argument("--id", type=int, default=None, help="Application id (required).")
+    regen.add_argument(
+        "--feedback", default="",
+        help="Optional comments that guide the new version (max 1000 characters).",
     )
     add = parser.add_argument_group("--mode add", "Manually add a job in the 'found' status.")
     add.add_argument("--company", default=None, help="Company name (required).")
@@ -530,9 +536,11 @@ async def run_daemon(app: App) -> None:
 
         plane.set_run_tailor(run_tailor)
 
-        async def run_one_tailor(app_id: int) -> Any:
+        async def run_one_tailor(app_id: int, regenerate: bool = False, feedback: str = "") -> Any:
             # Same Tailor_Lock as run_tailor and the scheduler: one generation at a time.
             async with tailor_lock:
+                if regenerate:
+                    return await agents["tailor"].run_one(app_id, regenerate=True, feedback=feedback)
                 return await agents["tailor"].run_one(app_id)
 
         plane.set_run_one_tailor(run_one_tailor)
@@ -914,6 +922,8 @@ async def _run_mode(
         await run_demo(app)
     elif args.mode == "daemon":
         await run_daemon(app)
+    elif args.mode == "regenerate":
+        return await run_regenerate_mode(app, args)
     elif args.mode == "backtest":
         await run_backtest(
             app,
@@ -922,6 +932,25 @@ async def _run_mode(
             output_dir=output_dir,
             write_report=not args.dry_run,
         )
+    return 0
+
+
+async def run_regenerate_mode(app: App, args: argparse.Namespace) -> int:
+    """`--mode regenerate`: replace the documents of one application. Exit 0 on success, 1 otherwise."""
+    from jobnews.telegram_bot import MAX_FEEDBACK_CHARS
+
+    if args.id is None:
+        return _add_error("Error: --id is required for --mode regenerate")
+    feedback = (args.feedback or "").strip()
+    if len(feedback) > MAX_FEEDBACK_CHARS:
+        return _add_error(f"Error: --feedback has {len(feedback)} characters; the maximum is {MAX_FEEDBACK_CHARS}")
+    tailor = (getattr(app, "agents", None) or {}).get("tailor")
+    if tailor is None:
+        return _add_error("Error: the Tailor agent is not available in this role")
+    result = await tailor.run_one(args.id, regenerate=True, feedback=feedback)
+    if not result.success:
+        return _add_error(f"Regeneration failed ({result.failure_kind}): {result.failure_reason}")
+    print(f"Application {args.id} regenerated.")
     return 0
 
 

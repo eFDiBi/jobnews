@@ -87,6 +87,18 @@ REINTENTAR_USAGE = (
     "Envía el CV y la carta de la postulación; si faltan, los genera."
 )
 
+MAX_FEEDBACK_CHARS = 1000
+
+REGENERAR_USAGE = (
+    "Uso: /regenerar <id> [comentarios]\n"
+    "Ejemplo: /regenerar 12\n"
+    "Ejemplo: /regenerar 12 Destacá más liderazgo y acortá la carta\n"
+    "\n"
+    "Vuelve a generar el CV y la carta de una postulación en borrador y los envía. "
+    f"Los comentarios (hasta {MAX_FEEDBACK_CHARS} caracteres) guían la nueva versión. "
+    "Si la generación falla, se conservan los documentos anteriores."
+)
+
 # (command, description): single source for the /start help and the command menu.
 BOT_COMMANDS = (
     ("status", "Reporte de estado"),
@@ -96,6 +108,7 @@ BOT_COMMANDS = (
     ("entrevistas", "Dossiers de entrevista listos"),
     ("agregar", "Agregar una oferta a mano"),
     ("reintentar", "Reenviar o generar el CV y la carta de una postulación (/reintentar <id>)"),
+    ("regenerar", "Volver a generar el CV y la carta de un borrador (/regenerar <id> [comentarios])"),
 )
 
 
@@ -359,6 +372,33 @@ class TelegramControlPlane:
             return
         await update.message.reply_text(build_start_help())
 
+    async def cmd_regenerar(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        message = getattr(update, "message", None)
+        text = (getattr(message, "text", "") or "").strip()
+        if text.startswith("/"):
+            pieces = text.split(None, 1)
+            text = pieces[1] if len(pieces) > 1 else ""
+        match = re.fullmatch(r"([0-9]+)(?:\s+(.+))?", text.strip(), flags=re.DOTALL)
+        chat_id = self._chat_id_of(update)
+        if match is None:
+            await self._reply(context.bot, chat_id, REGENERAR_USAGE, message)
+            return
+        feedback = (match.group(2) or "").strip()
+        if len(feedback) > MAX_FEEDBACK_CHARS:
+            await self._reply(
+                context.bot, chat_id,
+                f"Los comentarios tienen {len(feedback)} caracteres; el máximo es {MAX_FEEDBACK_CHARS}. "
+                "Acortalos y volvé a enviar el comando.",
+                message,
+            )
+            return
+        await self.request_documents(
+            context, chat_id, int(match.group(1)), message,
+            source="regenerar", regenerate=True, feedback=feedback,
+        )
+
     async def cmd_reintentar(self, update: Any, context: Any) -> None:
         if not self._is_authorized(self._chat_id_of(update)):
             return
@@ -597,9 +637,13 @@ class TelegramControlPlane:
         return isinstance(letter, str) and bool(letter.strip())
 
     async def request_documents(
-        self, context_or_bot: Any, chat_id: Any, app_id: int, request_message: Any, source: str = "viewdocs"
+        self, context_or_bot: Any, chat_id: Any, app_id: int, request_message: Any,
+        source: str = "viewdocs", regenerate: bool = False, feedback: str = "",
     ) -> None:
-        """Shared entry point for the ``viewdocs`` button and ``/reintentar``."""
+        """Shared entry point for the ``viewdocs`` button, ``/reintentar`` and ``/regenerar``.
+
+        With ``regenerate`` existing documents are not resent: they are replaced by a new generation.
+        """
         bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
         item = self.db.get_by_id(app_id)
         logger.info(
@@ -610,7 +654,7 @@ class TelegramControlPlane:
             logger.info("Documentos #%s: decisión no_encontrada", app_id)
             await self._reply(bot, chat_id, f"No encontré la postulación #{app_id}.", request_message)
             return
-        if self._has_documents(item):
+        if self._has_documents(item) and not regenerate:
             logger.info("Documentos #%s: decisión enviar_existentes", app_id)
             await self.send_documents(context_or_bot, chat_id, app_id, request_message)
             return
@@ -619,7 +663,8 @@ class TelegramControlPlane:
             await self._reply(bot, chat_id, _NOT_AVAILABLE_TEXT, request_message)
             return
         status = item.get("status")
-        if status not in DRAFT_STAGE_STATUSES:
+        allowed_statuses = DRAFT_STAGE_STATUSES + ("drafted",) if regenerate else DRAFT_STAGE_STATUSES
+        if status not in allowed_statuses:
             logger.info("Documentos #%s: decisión estado_no_permitido (%s)", app_id, status)
             await self._reply(
                 bot, chat_id,
@@ -649,7 +694,7 @@ class TelegramControlPlane:
             return
         # No await between the in-progress check above and the registration below.
         task = asyncio.ensure_future(
-            self._generate_in_background(bot, chat_id, app_id, request_message)
+            self._generate_in_background(bot, chat_id, app_id, request_message, regenerate, feedback)
         )
         self._generations[app_id] = _Generation(task=task, started_at=time.monotonic())
         task.add_done_callback(lambda t, a=app_id: self._release_generation(a, t))
@@ -661,7 +706,8 @@ class TelegramControlPlane:
             del self._generations[app_id]
 
     async def _generate_in_background(
-        self, bot: Any, chat_id: Any, app_id: int, request_message: Any
+        self, bot: Any, chat_id: Any, app_id: int, request_message: Any,
+        regenerate: bool = False, feedback: str = "",
     ) -> None:
         """Background generation: notice, run, then send the Documents or report the failure.
 
@@ -679,7 +725,12 @@ class TelegramControlPlane:
                     _QUEUED_TEXT.format(app_id=app_id) if queued else _PROGRESS_TEXT.format(app_id=app_id),
                     request_message,
                 )
-                result = await self._run_one_tailor(app_id)
+                if regenerate and feedback:
+                    result = await self._run_one_tailor(app_id, regenerate=True, feedback=feedback)
+                elif regenerate:
+                    result = await self._run_one_tailor(app_id, regenerate=True)
+                else:
+                    result = await self._run_one_tailor(app_id)
                 elapsed = time.monotonic() - started
                 if getattr(result, "success", False):
                     self._last_failure_at.pop(app_id, None)
@@ -942,6 +993,7 @@ class TelegramControlPlane:
         app.add_handler(CommandHandler("entrevistas", self.cmd_entrevistas))
         app.add_handler(CommandHandler("agregar", self.cmd_agregar))
         app.add_handler(CommandHandler("reintentar", self.cmd_reintentar))
+        app.add_handler(CommandHandler("regenerar", self.cmd_regenerar))
         app.add_handler(CallbackQueryHandler(self.handle_callback))
         self.application = app
         return app
