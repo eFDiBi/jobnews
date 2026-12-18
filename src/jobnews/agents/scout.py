@@ -9,6 +9,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from jobnews.agents.base import BaseAgent
+from jobnews.browser import apply_headed_identity
 from jobnews.config import AppConfig, BROWSER_PROFILE_DIR
 from jobnews.notifier import Notifier
 from jobnews.db import TrackerDB
@@ -195,12 +196,25 @@ async def enrich_jobs_with_playwright(
     visited = 0
     try:
         async with async_playwright() as p:
+            # Launch the full Chromium in headed config and hide it with --headless=new.
+            # Playwright's headless=True uses chrome-headless-shell, which cannot decrypt the
+            # cookies the headed --mode login browser stored in the profile and deletes them,
+            # wiping the LinkedIn session on every run.
             context = await p.chromium.launch_persistent_context(
                 user_data_dir=str(BROWSER_PROFILE_DIR),
-                headless=True,
+                headless=False,
+                args=["--headless=new"],
                 viewport={"width": 1280, "height": 900},
             )
             page = context.pages[0] if context.pages else await context.new_page()
+            # A visibly headless identity gets the LinkedIn session revoked; never visit without the mask.
+            if not await apply_headed_identity(context, page, BROWSER_PROFILE_DIR):
+                logger.error(
+                    "[Enricher-Web] No se pudo igualar la identidad del navegador headless; "
+                    "se omite esta corrida para no invalidar la sesión de LinkedIn."
+                )
+                await context.close()
+                return jobs
 
             for job in jobs:
                 if visited >= max_to_visit:
