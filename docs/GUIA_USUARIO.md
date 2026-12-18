@@ -1071,6 +1071,27 @@ Actualizá primero la VM y después la Mac.
    ```
 
    Enviá `/status` al bot. Verificación: responde con el reporte.
+4. `[VM]` Verificá los proveedores de respaldo (Groq y OpenRouter). Se usan cuando la cuota gratuita de Gemini se agota. Sin ellos, el bot responde "la cuota gratuita de Gemini está agotada" y no genera el CV ni la carta.
+   Dónde: [VM] cualquier carpeta
+   ```bash
+   sudo grep -c "^GROQ_API_KEY=.\|^OPENROUTER_API_KEY=." /etc/jobnews/jobnews.env
+   grep -n "providers" -A12 /opt/jobnews/config.yaml
+   ```
+   Verificación: el primer comando muestra `2` (las dos claves tienen valor) y el segundo muestra el bloque `providers:` con `groq` y `openrouter`.
+   Si falta el bloque, el script de actualización no lo agrega, porque no toca `config.yaml`. Agregalo en el `config.yaml` de tu Mac (clave `providers` dentro de `models`, igual que en el del repo) y copialo a la VM con el procedimiento de más abajo. Ese procedimiento también reinicia el servicio, así que no hace falta el comando siguiente.
+   Si necesitás una solución rápida, podés editar `/opt/jobnews/config.yaml` en la VM y reiniciar con el comando siguiente. En ese caso, hacé el mismo cambio en el `config.yaml` de la Mac. Si no, la próxima copia desde la Mac borra el bloque.
+   ```bash
+   sudo systemctl restart jobnews-daemon
+   ```
+5. `[VM]` Confirmá que los proveedores se cargan. El servicio crea el cliente de Gemini en cada ejecución, no al arrancar, así que el aviso aparece recién cuando pedís documentos. Pedí el CV y la carta de una postulación por Telegram ([5.4.1](#541-generar-el-cv-y-la-carta-a-pedido)) y después corré:
+   ```bash
+   journalctl -u jobnews-daemon --since "10 min ago" | grep -iE "respaldo|Provider"
+   ```
+   ```text
+   ... Proveedores de respaldo: groq, openrouter.
+   ```
+   Cuando Gemini no tiene cuota y un proveedor responde, el log muestra además `[Provider-Fallback] Gemini unavailable (quota); answered by groq/...`.
+   Si no aparece ninguna línea, revisá que en `/etc/jobnews/jobnews.env` las claves no tengan `export`, comillas ni espacios. El log también se guarda en `/opt/jobnews/daemon.log`.
 
 Si cambiaste `config.yaml` o `cv_master.json` en la Mac, el script no los copia. Copialos a la VM, reemplazando `USUARIO_VM` e `IP_TAILSCALE_DE_LA_VM`:
 
