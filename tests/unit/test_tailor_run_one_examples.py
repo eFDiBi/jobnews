@@ -4,6 +4,7 @@
 """
 import asyncio
 import json
+import types
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,7 @@ class _Brain(StubGeminiBrain):
 
     def tailor_cv(self, cv_master, job_row, max_pages=2):
         self.calls += 1
+        self.last_feedback = job_row.get("regeneration_feedback")
         if self.mode == "quota":
             self.quota_errors += 1
             return None
@@ -38,6 +40,85 @@ class _Brain(StubGeminiBrain):
         if self.mode == "veto":
             out = out.model_copy(update={"cover_letter": out.cover_letter + f"\nCon {VETO}."})
         return out
+
+
+def _draft_then_regenerate(env, mode, tmp_path, monkeypatch, regenerate=True, feedback=""):
+    """Draft the row with an ok brain, then run_one again with a brain in ``mode``."""
+    import jobnews.agents.tailor as tailor_mod
+    import jobnews.renderer as renderer_mod
+
+    monkeypatch.setattr(tailor_mod, "OUTPUT_DIR", tmp_path)
+    monkeypatch.setattr(renderer_mod, "OUTPUT_DIR", tmp_path)
+    db, config, app_id = env
+    cv = json.loads(CV_MASTER_PATH.read_text(encoding="utf-8"))
+    ok = TailorAgent(db, _Brain(config, "ok"), cv, config)
+    assert asyncio.run(ok.run_one(app_id)).success
+    before = db.get_by_id(app_id)
+    assert before["status"] == "drafted"
+    brain = _Brain(config, mode)
+    agent = TailorAgent(db, brain, cv, config)
+    result = asyncio.run(agent.run_one(app_id, regenerate=regenerate, feedback=feedback))
+    return result, before, db.get_by_id(app_id), brain
+
+
+def test_run_one_rejects_drafted_without_regenerate(env, tmp_path, monkeypatch):
+    result, before, after, brain = _draft_then_regenerate(env, "ok", tmp_path, monkeypatch, regenerate=False)
+    assert result.failure_kind == "status_not_allowed" and brain.calls == 0
+    assert after == before
+
+
+def test_regenerate_replaces_documents_of_a_drafted_row(env, tmp_path, monkeypatch):
+    result, before, after, brain = _draft_then_regenerate(env, "ok", tmp_path, monkeypatch)
+    assert result.success and brain.calls == 1
+    assert after["status"] == "drafted"
+
+
+def test_regenerate_feedback_reaches_the_brain_only_when_regenerating(env, tmp_path, monkeypatch):
+    _, _, _, brain = _draft_then_regenerate(env, "ok", tmp_path, monkeypatch, feedback="  más liderazgo ")
+    assert brain.last_feedback == "más liderazgo"
+
+
+def test_feedback_is_ignored_without_regenerate(env, tmp_path, monkeypatch):
+    db, config, app_id = env
+    brain = _Brain(config, "ok")
+    cv = json.loads(CV_MASTER_PATH.read_text(encoding="utf-8"))
+    asyncio.run(TailorAgent(db, brain, cv, config).run_one(app_id, feedback="x"))
+    assert brain.last_feedback is None
+
+
+def test_gemini_prompt_includes_feedback():
+    from jobnews.llm_client import GeminiBrain
+    from jobnews.models import FitAnalysis, TailorOutput
+
+    seen = {}
+
+    def fake_generate(model, contents, config_obj):
+        seen["prompt"] = contents
+        out = TailorOutput(
+            brand_color_hex="#0050C3", tailored_headline="h", tailored_summary="s",
+            selected_metric_ids=[], adapted_metrics=[], selected_experience=[],
+            selected_skills=[], cover_letter="c", fit_analysis=FitAnalysis(strengths=[], gaps=[]),
+        )
+        return types.SimpleNamespace(text=out.model_dump_json())
+
+    brain = GeminiBrain.__new__(GeminiBrain)
+    brain.reasoning_model = "r"
+    brain._generate_with_retry = fake_generate
+    row = {"company": "A", "role_title": "T", "raw_description": "d", "regeneration_feedback": "más liderazgo"}
+    brain.tailor_cv({"preferences": {}}, row)
+    assert "<user_feedback>\nmás liderazgo\n</user_feedback>" in seen["prompt"]
+    del row["regeneration_feedback"]
+    brain.tailor_cv({"preferences": {}}, row)
+    assert "user_feedback" not in seen["prompt"]
+
+
+@pytest.mark.parametrize("mode", ["quota", "veto", "boom"])
+def test_failed_regenerate_keeps_status_and_previous_documents(env, mode, tmp_path, monkeypatch):
+    result, before, after, _ = _draft_then_regenerate(env, mode, tmp_path, monkeypatch)
+    assert not result.success
+    assert after["status"] == "drafted"
+    assert after["pdf_path"] == before["pdf_path"]
+    assert after["tailor_json"] == before["tailor_json"]
 
 
 @pytest.fixture
@@ -119,6 +200,45 @@ def test_failure_writes_needs_human_note(env):
     assert row["status"] == "needs_human"
     assert row["notes"] == result.failure_reason
     assert "kaboom" in row["notes"]
+
+
+def test_regenerate_feedback_reaches_the_brain_only_when_regenerating(env, tmp_path, monkeypatch):
+    _, _, _, brain = _draft_then_regenerate(env, "ok", tmp_path, monkeypatch, feedback="  más liderazgo ")
+    assert brain.last_feedback == "más liderazgo"
+
+
+def test_feedback_is_ignored_without_regenerate(env, tmp_path, monkeypatch):
+    db, config, app_id = env
+    brain = _Brain(config, "ok")
+    cv = json.loads(CV_MASTER_PATH.read_text(encoding="utf-8"))
+    asyncio.run(TailorAgent(db, brain, cv, config).run_one(app_id, feedback="x"))
+    assert brain.last_feedback is None
+
+
+def test_gemini_prompt_includes_feedback():
+    from jobnews.llm_client import GeminiBrain
+    from jobnews.models import FitAnalysis, TailorOutput
+
+    seen = {}
+
+    def fake_generate(model, contents, config_obj):
+        seen["prompt"] = contents
+        out = TailorOutput(
+            brand_color_hex="#0050C3", tailored_headline="h", tailored_summary="s",
+            selected_metric_ids=[], adapted_metrics=[], selected_experience=[],
+            selected_skills=[], cover_letter="c", fit_analysis=FitAnalysis(strengths=[], gaps=[]),
+        )
+        return types.SimpleNamespace(text=out.model_dump_json())
+
+    brain = GeminiBrain.__new__(GeminiBrain)
+    brain.reasoning_model = "r"
+    brain._generate_with_retry = fake_generate
+    row = {"company": "A", "role_title": "T", "raw_description": "d", "regeneration_feedback": "más liderazgo"}
+    brain.tailor_cv({"preferences": {}}, row)
+    assert "<user_feedback>\nmás liderazgo\n</user_feedback>" in seen["prompt"]
+    del row["regeneration_feedback"]
+    brain.tailor_cv({"preferences": {}}, row)
+    assert "user_feedback" not in seen["prompt"]
 
 
 @pytest.mark.parametrize("mode", ["quota", "veto", "boom"])

@@ -271,9 +271,9 @@ def test_build_application_registers_handlers(plane):
     names = [getattr(h, "commands", None) for h in plane.application.handlers]
     flat = {c for n in names if n for c in n}
     assert flat == {
-        "start", "status", "revisar", "postular", "manual", "entrevistas", "agregar", "reintentar",
+        "start", "status", "revisar", "postular", "manual", "entrevistas", "agregar", "reintentar", "regenerar",
     }
-    assert len(plane.application.handlers) == 9
+    assert len(plane.application.handlers) == 10
 
 
 # ---------------------------------------------------------------- notifier

@@ -92,20 +92,28 @@ class TailorAgent(BaseAgent):
             )
         return tailored, violations
 
-    def _demote_to_needs_human(self, app_id: int, note: str) -> None:
-        """Best-effort move to needs_human; a failure here is logged, never raised."""
+    def _demote_to_needs_human(self, app_id: int, note: str, keep_status: bool = False) -> None:
+        """Best-effort move to needs_human; a failure here is logged, never raised.
+
+        With ``keep_status`` (regenerating an existing draft) the status is left alone so
+        the previous documents stay valid; only the failure is logged.
+        """
+        if keep_status:
+            logger.warning("[Tailor] Regeneración fallida #%s; se conserva el borrador previo: %s", app_id, note)
+            return
         try:
             self.db.update_status(app_id, "needs_human", note)
         except Exception as status_exc:
             logger.error("[Tailor] No se pudo marcar #%s needs_human: %s", app_id, redact_secrets(str(status_exc)))
 
     def _process_one(
-        self, job_row: dict, veto_phrases: List[str], max_pages: int
+        self, job_row: dict, veto_phrases: List[str], max_pages: int, keep_status: bool = False
     ) -> GenerationResult:
         """Generate, render and persist the documents for one row; never raises.
 
         On failure the application is demoted to `needs_human` (except when the save
         was rejected by the state machine, which means another actor changed the row).
+        With ``keep_status`` (regenerating a `drafted` row) failures never change the status.
         """
         app_id = job_row["id"]
         quota_before = getattr(self.brain, "quota_errors", 0)
@@ -115,7 +123,7 @@ class TailorAgent(BaseAgent):
             if tailored is None:
                 logger.error("[Tailor] tailor_cv devolvió None para #%s.", app_id)
                 reason = "Tailor: generación de CV agotó reintentos"
-                self.db.update_status(app_id, "needs_human", reason)
+                self._demote_to_needs_human(app_id, reason, keep_status)
                 quota_hit = getattr(self.brain, "quota_errors", 0) > quota_before
                 return GenerationResult(
                     app_id, False, reason, "quota" if quota_hit else "cascade_exhausted"
@@ -123,7 +131,7 @@ class TailorAgent(BaseAgent):
 
             if violations:
                 reason = f"Frases veto detectadas: {violations}"
-                self.db.update_status(app_id, "needs_human", reason)
+                self._demote_to_needs_human(app_id, reason, keep_status)
                 return GenerationResult(app_id, False, reason, "veto", tuple(violations))
 
             explicit = _normalize_hex_color(job_row.get("brand_color") or "", fallback="")
@@ -146,8 +154,10 @@ class TailorAgent(BaseAgent):
 
             # pdf_path is None when WeasyPrint is unavailable/failed; fall back to HTML
             primary = pdf_path or html_path
+            allowed_from = ("found", "needs_human", "drafted") if keep_status else ("found", "needs_human")
             self.db.save_tailor_draft_validated(
-                app_id, tailored, str(primary), str(report_path), resolved_color
+                app_id, tailored, str(primary), str(report_path), resolved_color,
+                allowed_from=allowed_from,
             )
             self.db.update_html_path(app_id, str(html_path))
             logger.info("[Tailor] Borrador listo #%s -> 'drafted' (%s).", app_id, primary.name)
@@ -158,12 +168,19 @@ class TailorAgent(BaseAgent):
             return GenerationResult(app_id, False, str(exc), "state_transition_rejected")
         except Exception as exc:
             logger.error("[Tailor] Error procesando #%s: %s", app_id, redact_secrets(str(exc)))
-            self._demote_to_needs_human(app_id, f"Error en Tailor: {exc}")
+            self._demote_to_needs_human(app_id, f"Error en Tailor: {exc}", keep_status)
             kind = "quota" if is_quota_error(exc) else "exception"
             return GenerationResult(app_id, False, f"Error en Tailor: {exc}", kind)
 
-    async def run_one(self, app_id: int) -> GenerationResult:
+    async def run_one(
+        self, app_id: int, regenerate: bool = False, feedback: str = ""
+    ) -> GenerationResult:
         """Generate documents for a single application, ignoring `max_daily_drafts`.
+
+        With ``regenerate=True`` an application already in `drafted` is accepted and its
+        documents are replaced in place (status stays `drafted`; a failed attempt keeps
+        the previous documents). ``feedback`` (regeneration only) is passed to the brain as
+        ``job_row["regeneration_feedback"]``.
 
         Loads only the requested row. Returns `not_found` / `status_not_allowed`
         failures without calling the Gemini client or writing to the database.
@@ -181,7 +198,8 @@ class TailorAgent(BaseAgent):
             )
 
         status = job_row.get("status")
-        if status not in ("found", "needs_human"):
+        allowed = ("found", "needs_human", "drafted") if regenerate else ("found", "needs_human")
+        if status not in allowed:
             return GenerationResult(
                 app_id,
                 False,
@@ -189,9 +207,13 @@ class TailorAgent(BaseAgent):
                 "status_not_allowed",
             )
 
+        if regenerate and feedback.strip():
+            job_row = {**job_row, "regeneration_feedback": feedback.strip()}
         max_pages = int(self._extra("max_pages", 2))
         veto_phrases = self.cv_master.get("veto_phrases", [])
-        return self._process_one(job_row, veto_phrases, max_pages)
+        return self._process_one(
+            job_row, veto_phrases, max_pages, keep_status=regenerate and status == "drafted"
+        )
 
     async def run(self) -> List[int]:
         """Process `found` applications; return IDs moved to `drafted`."""

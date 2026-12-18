@@ -1256,6 +1256,16 @@ Dónde: raíz del repo, venv activo. En Híbrido, corré el comando en la VM, do
 
    Verificación: el programa informa la postulación creada. Enviá `/revisar` cuando Tailor haya generado el borrador.
 
+**Regenerar el CV y la carta de un borrador, con `--mode regenerate`**
+
+Dónde: raíz del repo, venv activo, en la máquina donde está `tracker.db` (en Híbrido, la VM). Corré el comando con el `--id` de una postulación en `drafted`, `found` o `needs_human`. `--feedback` es opcional (hasta 1000 caracteres) y guía la nueva versión sin poder agregar hechos que no estén en tu CV maestro. Reemplazá los valores de ejemplo.
+
+```bash
+python -m jobnews --mode regenerate --id 42 --feedback "Destacá más liderazgo"
+```
+
+Verificación: el programa imprime `Application 42 regenerated.` y termina con código 0. Si falla, informa el motivo, termina con código 1 y conserva los documentos anteriores. Enviá `/reintentar 42` para recibir los nuevos archivos por Telegram.
+
 ### 5.4 Comandos y botones de Telegram
 
 Solo responde el chat configurado en `TELEGRAM_CHAT_ID`. Los demás chats se ignoran.
@@ -1269,6 +1279,7 @@ Solo responde el chat configurado en `TELEGRAM_CHAT_ID`. Los demás chats se ign
 | `/entrevistas` | Muestra hasta 5 dossiers de entrevista en `prep_ready` |
 | `/agregar` | Crea una oferta a mano ([5.3](#53-agregar-una-oferta-a-mano)) |
 | `/reintentar <id>` | Pide el CV y la carta de la postulación `<id>`. Si todavía no existen, el bot los genera ([5.4.1](#541-generar-el-cv-y-la-carta-a-pedido)) |
+| `/regenerar <id> [comentarios]` | Vuelve a generar el CV y la carta de una postulación en `drafted` y envía los nuevos. Los comentarios opcionales (hasta 1000 caracteres, por ejemplo `/regenerar 42 Destacá más liderazgo`) guían la nueva versión, sin poder agregar hechos que no estén en tu CV maestro. Reemplaza los documentos anteriores; si la generación falla, se conservan |
 
 | Tarjeta | Botón | Qué hace |
 |---|---|---|
