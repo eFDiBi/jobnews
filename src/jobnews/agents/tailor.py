@@ -42,6 +42,7 @@ def save_gaps_and_cover_report(
         f"## 2. Análisis de Gaps (Honestidad Radical)\n{gaps_md}\n\n"
         f"## 3. Carta de Presentación Sugerida\n\n{tailored.cover_letter}\n"
     )
+    report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(content, encoding="utf-8")
     return report_path
 
