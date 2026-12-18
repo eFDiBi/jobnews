@@ -23,7 +23,7 @@ from jobnews.cli import MODES, build_parser
 ROOT = Path(__file__).resolve().parents[2]
 
 GUIDE_FILES = (
-    "docs/README.md",
+    "README.md",
     "docs/GUIA_USUARIO.md",
     "docs/GUIA_DESARROLLADOR.md",
     "docs/GUIA_CONFIGURACION.md",
@@ -359,7 +359,7 @@ GOOD_GUIDE = """# Guía
 
 ## Sección uno
 
-Ver [la sección](#sección-uno) y [el README](README.md).
+Ver [la sección](#sección-uno) y [el README](../README.md).
 Archivo `src/jobnews/cli.py`, comando `/status`, y `tracker.db`.
 
 ```bash
@@ -370,7 +370,7 @@ python -m jobnews --mode once
 
 def _guide_root(tmp_path: Path) -> Path:
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "README.md").write_text("# Readme\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("# Readme\n", encoding="utf-8")
     return tmp_path
 
 
@@ -398,7 +398,7 @@ def test_broken_link_and_anchor_fail(tmp_path):
     assert len(out) == 1 and "link target does not exist" in out[0] and "missing.md" in out[0]
     out = check_links("docs/GUIA.md", "# A\n[x](#nope)\n", root)
     assert len(out) == 1 and "heading not found" in out[0]
-    out = check_links("docs/GUIA.md", "[x](README.md#nope)\n", root)
+    out = check_links("docs/GUIA.md", "[x](../README.md#nope)\n", root)
     assert len(out) == 1 and "heading not found in target" in out[0]
 
 

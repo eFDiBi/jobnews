@@ -1,6 +1,6 @@
 # Guía de Nube Híbrida (reemplazada)
 
-> **Aviso:** esta guía ya no se mantiene. Su contenido pasó a las guías por rol de la carpeta `docs/`. Empezá por el [índice de guías](docs/README.md).
+> **Aviso:** esta guía ya no se mantiene. Su contenido pasó a las guías por rol de la carpeta `docs/`. Empezá por el [índice de guías](README.md).
 
 | Sección anterior | Nueva ubicación |
 |---|---|

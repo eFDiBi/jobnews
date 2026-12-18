@@ -75,4 +75,4 @@ La lista completa de cuentas y su obligatoriedad por escenario está en [Cuentas
 | [3. Cómo obtener cada valor](docs/GUIA_CONFIGURACION.md#3-cómo-obtener-cada-valor) | Ambos. `SYNC_TOKEN`, `SYNC_BIND` y `sync_url` solo aplican al Híbrido |
 | [4. `config.yaml`](docs/GUIA_CONFIGURACION.md#4-configyaml) | Ambos |
 | [5. Archivos que nunca se commitean](docs/GUIA_CONFIGURACION.md#5-archivos-que-nunca-se-commitean) | Ambos |
-| [6. Rotación de secretos](GUIA_CONFIGURACION.md#6-rotación-de-secretos) | Ambos (variante Local y variante Híbrido en cada procedimiento) |
+| [6. Rotación de secretos](docs/GUIA_CONFIGURACION.md#6-rotación-de-secretos) | Ambos (variante Local y variante Híbrido en cada procedimiento) |
