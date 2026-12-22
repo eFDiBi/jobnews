@@ -178,7 +178,7 @@ Seguí este orden. Cada procedimiento está en la guía de configuración: abrí
 
 3. **Clave de Gemini.** Seguí [GEMINI_API_KEY](GUIA_CONFIGURACION.md#gemini_api_key).
 
-   Verificación: la clave empieza con `AIza...`. La prueba completa se hace en el paso 3 de [2.1.3](#213-variables-de-entorno) con `--mode demo`.
+   Verificación: la clave empieza con `AIza...`. La prueba completa se hace en el paso 3 de [2.1.3](#213-variables-de-entorno) con `--mode demo`. De manera similar, se pueden sumar API KEY para utilizar otros plataformas con LLMs.
 
 4. **`credentials.json`.** Seguí primero [Proyecto de Google Cloud](GUIA_CONFIGURACION.md#proyecto-de-google-cloud) y después [credentials.json](GUIA_CONFIGURACION.md#credentialsjson). Dejá el archivo en la raíz del repo.
 
@@ -198,7 +198,7 @@ Seguí este orden. Cada procedimiento está en la guía de configuración: abrí
 
 #### 2.1.3 Variables de entorno
 
-El programa lee las claves desde variables de entorno. `GEMINI_API_KEY` es obligatoria para `once` y `daemon` (salvo con `--simulate`). `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` solo se usan con `daemon`.
+El programa lee las claves desde variables de entorno. `GEMINI_API_KEY` es obligatoria para `once` y `daemon` (salvo con `--simulate`). `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` solo se usan con `daemon`. Las variables `GROQ_API_KEY / OPENROUTER_API_KEY` **son opcionales**, como fallback en caso que se agoten los créditos con Gemini.
 
 **Para la sesión actual de la terminal.** Se pierden al cerrarla.
 
@@ -208,6 +208,8 @@ El programa lee las claves desde variables de entorno. `GEMINI_API_KEY` es oblig
 
    ```bash
    export GEMINI_API_KEY="AIza..."
+   export GROQ_API_KEY="..."
+   export OPENROUTER_API_KEY="..."
    export TELEGRAM_BOT_TOKEN="123456789:AAA..."
    export TELEGRAM_CHAT_ID="123456789"
    ```
@@ -217,7 +219,7 @@ El programa lee las claves desde variables de entorno. `GEMINI_API_KEY` es oblig
 2. Verificá que están definidas sin mostrar su valor.
 
    ```bash
-   for v in GEMINI_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do [ -n "${(P)v}" ] && echo "$v definida" || echo "$v FALTA"; done
+   for v in GEMINI_API_KEY GROQ_API_KEY OPENROUTER_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do [ -n "${(P)v}" ] && echo "$v definida" || echo "$v FALTA"; done
    ```
 
    ```text
@@ -250,9 +252,13 @@ El programa lee las claves desde variables de entorno. `GEMINI_API_KEY` es oblig
 
    ```bash
    export GEMINI_API_KEY="AIza..."
+   export GROQ_API_KEY="..."
+   export OPENROUTER_API_KEY="..."
    export TELEGRAM_BOT_TOKEN="123456789:AAA..."
    export TELEGRAM_CHAT_ID="123456789"
    ```
+
+   Recordá que GROQ_API_KEY y OPENROUTER_API_KEY son opcionales, como fallback si se agotan los créditos de Gemini.
 
 3. Restringí los permisos del archivo, porque ahora contiene claves.
 
@@ -464,7 +470,7 @@ Proveedor principal: Oracle Cloud Always Free. Alternativa: Google Cloud `e2-mic
    ```text
    Done. Next steps:
      1. sudo tailscale up
-     2. Edit /etc/jobnews/jobnews.env (SYNC_BIND, SYNC_TOKEN, GEMINI_API_KEY, TELEGRAM_*, ...)
+     2. Edit /etc/jobnews/jobnews.env (SYNC_BIND, SYNC_TOKEN, GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, TELEGRAM_*, ...)
      ...
    ```
 
@@ -515,6 +521,8 @@ Proveedor principal: Oracle Cloud Always Free. Alternativa: Google Cloud `e2-mic
    SYNC_TOKEN=<SYNC_TOKEN>
    JOBNEWS_BACKUP_REMOTE=gdrive-crypt
    GEMINI_API_KEY=AIza...
+   GROQ_API_KEY=gsk_...
+   OPENROUTER_API_KEY=sk-or-v1-...
    TELEGRAM_BOT_TOKEN=123456789:AAA...
    TELEGRAM_CHAT_ID=123456789
    ```
@@ -656,7 +664,7 @@ El Worker corre un ciclo de 60 segundos: latido a la VM cada 60 s, Apply cada 5 
    sync_url: "http://100.x.y.z:8765"
    ```
 
-   > **Atención:** `SYNC_TOKEN` y `GEMINI_API_KEY` van como variables de entorno o en el plist. No los pongas en `config.yaml`.
+   > **Atención:** `SYNC_TOKEN` y `GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY` van como variables de entorno o en el plist. No los pongas en `config.yaml`.
 
 3. `[Mac]` Probá a mano. `--dry-run` hace una sola pasada y no escribe nada. Reemplazá los valores de ejemplo.
 
@@ -665,6 +673,8 @@ El Worker corre un ciclo de 60 segundos: latido a la VM cada 60 s, Apply cada 5 
    ```bash
    export SYNC_TOKEN="<SYNC_TOKEN>"
    export GEMINI_API_KEY="AIza..."
+   export GROQ_API_KEY="gsk_..."
+   export OPENROUTER_API_KEY="sk-or-v1-..."
    python -m jobnews --mode worker --role worker --dry-run
    ```
 
@@ -678,7 +688,7 @@ El Worker corre un ciclo de 60 segundos: latido a la VM cada 60 s, Apply cada 5 
    cp deploy/com.jobnews.worker.plist ~/Library/LaunchAgents/
    ```
 
-5. `[Mac]` Editá el plist (`open -e ~/Library/LaunchAgents/com.jobnews.worker.plist`). Reemplazá `/Users/YOURUSER` por tu usuario en `ProgramArguments` y en `WorkingDirectory`, de modo que apunten a tu `.venv` y a la raíz del repo. Completá `SYNC_TOKEN` y `GEMINI_API_KEY`. Dejá también `DYLD_FALLBACK_LIBRARY_PATH` en `/opt/homebrew/lib` (en una Mac Intel, cambialo por `/usr/local/lib`). El launch agent no lee `~/.zshrc`, así que sin esta línea el Worker falla al importar WeasyPrint con `cannot load library 'libgobject-2.0-0'`.
+5. `[Mac]` Editá el plist (`open -e ~/Library/LaunchAgents/com.jobnews.worker.plist`). Reemplazá `/Users/YOURUSER` por tu usuario en `ProgramArguments` y en `WorkingDirectory`, de modo que apunten a tu `.venv` y a la raíz del repo. Completá `SYNC_TOKEN` y `GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY`. Dejá también `DYLD_FALLBACK_LIBRARY_PATH` en `/opt/homebrew/lib` (en una Mac Intel, cambialo por `/usr/local/lib`). El launch agent no lee `~/.zshrc`, así que sin esta línea el Worker falla al importar WeasyPrint con `cannot load library 'libgobject-2.0-0'`.
 
 6. `[Mac]` El plist ahora contiene secretos. Dejalo legible solo para vos.
 
@@ -942,7 +952,7 @@ Resumen de lo que escribe cada paso:
 
 3. `[Mac]` Probá el Worker con `--dry-run`. Hace una sola pasada y no escribe nada.
 
-   Dónde: [Mac] raíz del repo, venv activo, con `SYNC_TOKEN` y `GEMINI_API_KEY` exportadas y `sync_url` en `config.yaml`
+   Dónde: [Mac] raíz del repo, venv activo, con `SYNC_TOKEN` y `GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY` exportadas y `sync_url` en `config.yaml`
 
    ```bash
    python -m jobnews --mode worker --role worker --dry-run
@@ -1132,7 +1142,7 @@ ssh -t USUARIO_VM@IP_TAILSCALE_DE_LA_VM "sudo install -o jobnews -g jobnews -m 6
 
    Verificación: aparece `com.jobnews.worker` y el log no muestra errores de conexión. Salí con Ctrl+C.
 
-El plist no se modifica con la actualización. Si el repo cambió `deploy/com.jobnews.worker.plist`, compará con tu copia y pasá a mano los cambios, sin pisar `SYNC_TOKEN` ni `GEMINI_API_KEY`.
+El plist no se modifica con la actualización. Si el repo cambió `deploy/com.jobnews.worker.plist`, compará con tu copia y pasá a mano los cambios, sin pisar `SYNC_TOKEN` ni `GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY`.
 
 ### 4.3 Si la actualización falla
 
@@ -1755,7 +1765,7 @@ Dónde: raíz del repo, venv activo. El punto de entrada es `python -m jobnews`.
 | Flag | Qué hace |
 |---|---|
 | `--dry-run` | Corre la lógica sin escribir en la base, Gmail ni el disco |
-| `--simulate` | Usa el cerebro de prueba en lugar de llamar a Gemini. No hace falta `GEMINI_API_KEY` |
+| `--simulate` | Usa el cerebro de prueba en lugar de llamar a Gemini. No hace falta `GEMINI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY` |
 | `--reset-db` | Borra y recrea el esquema de `tracker.db`. Pide confirmación (`y` o `yes`). Con otra respuesta aborta sin tocar nada. **Borra todos los datos.** Si confirmás, sigue con el modo elegido |
 | `--config RUTA` | Usa otro `config.yaml` |
 | `--role {standalone,cloud,worker}` | Fija el rol. Tiene prioridad sobre `JOBNEWS_ROLE` y sobre la clave `role` de `config.yaml` |
