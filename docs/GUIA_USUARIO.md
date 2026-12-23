@@ -54,8 +54,8 @@ Cada clave, token y cuenta se explica una sola vez en la guía de configuración
 | Cuenta de Google y proyecto de Google Cloud (`credentials.json`, `token.json`) | Sí | Sí | [credentials.json](GUIA_CONFIGURACION.md#credentialsjson), [token.json](GUIA_CONFIGURACION.md#tokenjson) |
 | Bot de Telegram (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) | Sí | Sí | [TELEGRAM_BOT_TOKEN](GUIA_CONFIGURACION.md#telegram_bot_token), [TELEGRAM_CHAT_ID](GUIA_CONFIGURACION.md#telegram_chat_id) |
 | Clave de Gemini (`GEMINI_API_KEY`) | Sí | Sí | [GEMINI_API_KEY](GUIA_CONFIGURACION.md#gemini_api_key) |
-| Clave de Gemini (`GROQ_API_KEY`) | Sí | Sí | [GROQ_API_KEY](GUIA_CONFIGURACION.md#groq_api_key) |
-| Clave de Gemini (`OPENROUTER_API_KEY`) | Sí | Sí | [OPENROUTER_API_KEY](GUIA_CONFIGURACION.md#openrouter_api_key) |
+| Clave de Groq (`GROQ_API_KEY`) | Sí | Sí | [GROQ_API_KEY](GUIA_CONFIGURACION.md#groq_api_key) |
+| Clave de OpenRouter (`OPENROUTER_API_KEY`) | Sí | Sí | [OPENROUTER_API_KEY](GUIA_CONFIGURACION.md#openrouter_api_key) |
 | Token de sincronización (`SYNC_TOKEN`) | No | Sí | [SYNC_TOKEN](GUIA_CONFIGURACION.md#sync_token) |
 | Cuenta en el proveedor de VM y Tailscale | No | Sí | [Cuentas necesarias](GUIA_CONFIGURACION.md#1-cuentas-necesarias) |
 
