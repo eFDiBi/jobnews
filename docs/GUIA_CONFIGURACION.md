@@ -25,9 +25,8 @@ Esta es la referencia única de cada cuenta, clave, token, variable de entorno y
 | Proyecto de Google Cloud | Habilita Gmail API y Calendar API y emite `credentials.json` (ver [Proyecto de Google Cloud](#proyecto-de-google-cloud)) | Sí | Sí | <https://console.cloud.google.com/> |
 | Telegram | Bot privado que te avisa y recibe tus comandos (ver [TELEGRAM_BOT_TOKEN](#telegram_bot_token)) | Sí | Sí | App de Telegram, cuenta `@BotFather` |
 | Gemini (Google AI Studio) | Clave de API del modelo que puntúa ofertas y redacta CV (ver [GEMINI_API_KEY](#gemini_api_key)) | Sí | Sí | <https://aistudio.google.com/apikey> |
-| Groq (Google AI Studio) | Clave de API del modelo que puntúa ofertas y redacta CV (ver [GROQ_API_KEY](#groq_api_key)) | Sí | Sí | <https://console.groq.com/keys> |
-| OpenRouter (Google AI Studio) | Clave de API del modelo que puntúa ofertas y redacta CV (ver [OPENROUTER_API_KEY](#openrouter_api_key)) | Sí | Sí | <https://openrouter.ai/keys> |
-
+| Groq (Groq Console) | Clave de API del modelo que puntúa ofertas y redacta CV (ver [GROQ_API_KEY](#groq_api_key)) | Sí | Sí | <https://console.groq.com/keys> |
+| OpenRouter (OpenRouter API) | Clave de API del modelo que puntúa ofertas y redacta CV (ver [OPENROUTER_API_KEY](#openrouter_api_key)) | Sí | Sí | <https://openrouter.ai/keys> |
 | LinkedIn | Sesión del navegador que usan el enriquecimiento y Apply (`--mode login`). Get on Board e Indeed son opcionales | Sí | Sí (solo en la Mac) | <https://www.linkedin.com/> |
 | Proveedor de VM | Máquina Linux gratuita para el daemon (Oracle Cloud Always Free, o Google Cloud e2-micro como alternativa). Pide tarjeta para verificar identidad | No | Sí | <https://www.oracle.com/cloud/free/> |
 | Tailscale | Red privada entre la Mac y la VM. La API de sincronización solo escucha en la IP de Tailscale | No | Sí | <https://tailscale.com/> (plan Personal) |
