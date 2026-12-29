@@ -18,7 +18,6 @@ Convenciones de esta guía:
 | Modificar una funcionalidad existente | Mac, local | [3. Modificar](#3-modificar-una-funcionalidad-existente) |
 | Agregar una funcionalidad nueva | Mac, local | [4. Agregar](#4-agregar-una-funcionalidad-nueva) |
 | Probar un cambio sin tocar mis datos reales | Mac, local | [5. Probar en local](#5-probar-en-local) |
-| Ver qué mensajes manda el bot, sin Telegram | Mac, local | [5.6 Harness de Telegram](#56-probar-el-bot-sin-telegram-harness-de-testssupport) |
 | Probar una rama en el escenario Híbrido | VM de prueba y Mac | [6. Probar en la VM](#6-probar-en-la-vm-rama-de-feature) |
 | Cerrar el trabajo y hacer merge | Mac, local | [7. Antes de hacer merge](#7-antes-de-hacer-merge) |
 | Resolver un error | Cualquiera | [8. Problemas frecuentes](#8-problemas-frecuentes) |
