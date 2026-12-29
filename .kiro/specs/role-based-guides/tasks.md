@@ -97,12 +97,12 @@ Write three Spanish guides under `docs/`, an index, and pointer stubs for the tw
   - Run `python -m pytest tests -q`, fix every guide or checker failure, and confirm all tests pass
   - Ask the user if questions arise.
 
-- [ ]* 8. Walkthroughs
-  - [ ]* 8.1 Follow the User_Guide Local installation and first run on a clean macOS user account, and fix unclear steps
+- [x]* 8. Walkthroughs
+  - [x]* 8.1 Follow the User_Guide Local installation and first run on a clean macOS user account, and fix unclear steps
     - _Requirements: 3.2, 3.7, 5.1_
-  - [ ]* 8.2 Follow the Developer_Guide first-time setup in a fresh clone, and fix unclear steps
+  - [x]* 8.2 Follow the Developer_Guide first-time setup in a fresh clone, and fix unclear steps
     - _Requirements: 7.1_
-  - [ ]* 8.3 Run the Hybrid install, the branch deploy and the rollback on a real VM, and fix unclear steps
+  - [x]* 8.3 Run the Hybrid install, the branch deploy and the rollback on a real VM, and fix unclear steps
     - _Requirements: 3.5, 10.1, 10.5_
 
 - [x] 9. Final checkpoint
