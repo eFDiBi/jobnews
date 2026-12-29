@@ -33,6 +33,13 @@ logger = logging.getLogger(__name__)
 
 MARKDOWN = "Markdown"
 
+
+def _md(value: Any) -> str:
+    """Escape user/LLM-provided text for Telegram legacy Markdown."""
+    return re.sub(r"([_*`\[])", r"\\\1", str(value))
+
+
+
 TELEGRAM_MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 # Statuses where generating missing Documents on demand is allowed.
@@ -459,10 +466,10 @@ class TelegramControlPlane:
         shot_path = artifact_path(stored_shot) if stored_shot else Path("")
         caption = (
             f"*CAJA NARANJA 2 — REVISIÓN PRE-ENVÍO #{item['id']}*\n"
-            f"*Puesto:* {item['role_title']}\n"
-            f"*Empresa:* {item['company']}\n"
-            f"*URL:* {item.get('url') or 'N/A'}\n"
-            f"*Detalle:* {item.get('notes') or 'Formulario completado y pausado.'}\n\n"
+            f"*Puesto:* {_md(item['role_title'])}\n"
+            f"*Empresa:* {_md(item['company'])}\n"
+            f"*URL:* {_md(item.get('url') or 'N/A')}\n"
+            f"*Detalle:* {_md(item.get('notes') or 'Formulario completado y pausado.')}\n\n"
             f"*Pasos para postular (el sistema NO envía por vos):*\n"
             f"1. Tocá \"Ver CV y Carta\" para recibir los archivos.\n"
             f"2. Abrí la URL de arriba.\n"
@@ -497,10 +504,10 @@ class TelegramControlPlane:
         bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
         text = (
             f"*POSTULACIÓN MANUAL #{item['id']}*\n"
-            f"*Puesto:* {item.get('role_title')}\n"
-            f"*Empresa:* {item.get('company')}\n"
-            f"*URL:* {item.get('url') or 'N/A'}\n"
-            f"*Motivo:* {item.get('notes') or 'Apply no pudo continuar.'}\n\n"
+            f"*Puesto:* {_md(item.get('role_title'))}\n"
+            f"*Empresa:* {_md(item.get('company'))}\n"
+            f"*URL:* {_md(item.get('url') or 'N/A')}\n"
+            f"*Motivo:* {_md(item.get('notes') or 'Apply no pudo continuar.')}\n\n"
             f"*Pasos:*\n"
             f"1. Tocá \"Ver CV y Carta\" para recibir los archivos.\n"
             f"2. Abrí la URL y completá el formulario.\n"
@@ -534,9 +541,9 @@ class TelegramControlPlane:
         pdf_name = artifact_path(item["pdf_path"]).name if item.get("pdf_path") else "N/A"
         text = (
             f"*BORRADOR #{item['id']}* {origin_txt}\n"
-            f"*Puesto:* {item['role_title']}\n"
-            f"*Empresa:* {item['company']}\n"
-            f"*URL:* {item.get('url') or 'N/A'}\n\n"
+            f"*Puesto:* {_md(item['role_title'])}\n"
+            f"*Empresa:* {_md(item['company'])}\n"
+            f"*URL:* {_md(item.get('url') or 'N/A')}\n\n"
             f"*Por qué encaja:*\n{reasons_txt}\n\n"
             f"*Gaps honestos detectados:*\n{gaps_txt}\n\n"
             f"Archivo generado: `{pdf_name}`"
