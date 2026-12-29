@@ -18,6 +18,7 @@ Convenciones de esta guía:
 | Modificar una funcionalidad existente | Mac, local | [3. Modificar](#3-modificar-una-funcionalidad-existente) |
 | Agregar una funcionalidad nueva | Mac, local | [4. Agregar](#4-agregar-una-funcionalidad-nueva) |
 | Probar un cambio sin tocar mis datos reales | Mac, local | [5. Probar en local](#5-probar-en-local) |
+| Ver qué mensajes manda el bot, sin Telegram | Mac, local | [5.6 Harness de Telegram](#56-probar-el-bot-sin-telegram-harness-de-testssupport) |
 | Probar una rama en el escenario Híbrido | VM de prueba y Mac | [6. Probar en la VM](#6-probar-en-la-vm-rama-de-feature) |
 | Cerrar el trabajo y hacer merge | Mac, local | [7. Antes de hacer merge](#7-antes-de-hacer-merge) |
 | Resolver un error | Cualquiera | [8. Problemas frecuentes](#8-problemas-frecuentes) |
@@ -115,6 +116,7 @@ Para obtener cada valor, seguí su fila en la [Guía de configuración](GUIA_CON
 | `tests/unit/` | Tests de ejemplo: un caso concreto por test |
 | `tests/property/` | Tests de propiedades con Hypothesis: reglas que valen para cualquier entrada |
 | `tests/integration/` | Tests que combinan varios componentes |
+| `tests/support/` | Herramientas para tests, no tests: `fake_telegram.py` corre el bot real contra una Bot API falsa. Ver [5.6](#56-probar-el-bot-sin-telegram-harness-de-testssupport) |
 | `deploy/` | Scripts y archivos para la VM y el Worker: `install_cloud.sh`, `update_cloud.sh`, `migrate_to_cloud.sh`, `jobnews-daemon.service`, `com.jobnews.worker.plist`, `jobnews.env.example` |
 | `docs/` | Esta guía y las demás guías |
 | `.kiro/specs/` | Especificaciones de cada funcionalidad: `requirements.md`, `design.md` y `tasks.md` |
@@ -277,7 +279,8 @@ Archivos a tocar:
 2. `src/jobnews/telegram_bot.py`: registrá el comando con `app.add_handler(CommandHandler("nombre", self.cmd_<nombre>))`, junto a los otros `CommandHandler`.
 3. Si el comando usa botones, agregá su caso en `handle_callback`.
 4. `tests/unit/test_telegram_bot.py`: un test que invoque el comando con el chat autorizado y otro con un chat ajeno, que debe ser ignorado.
-5. `docs/GUIA_USUARIO.md`: agregá el comando a la tabla de comandos de Telegram.
+5. Si el comando manda mensajes o archivos, sobre todo desde una tarea en segundo plano, agregá un test en `tests/integration/` con el harness de [5.6](#56-probar-el-bot-sin-telegram-harness-de-testssupport). Corre la librería real de Telegram y detecta errores que los bots falsos de `tests/unit/` no ven.
+6. `docs/GUIA_USUARIO.md`: agregá el comando a la tabla de comandos de Telegram.
 
 Verificación: `tests/unit/test_docs.py` toma los comandos registrados con `CommandHandler(` y falla si una guía menciona un comando que no está registrado.
 
@@ -466,7 +469,7 @@ Verificación: el bot de prueba contesta el comando y el bot real no recibe nada
 
 > **Atención:** el daemon con `--dry-run` no levanta el bot (el log dice `DRY-RUN: Telegram bot disabled; no messages will be sent`). Para probar un comando de Telegram no uses `--dry-run`. Aislá con `JOBNEWS_DATA_DIR` y un bot de prueba.
 
-Los tests automáticos de `tests/unit/test_telegram_bot.py` no necesitan un bot real. La prueba con un bot de prueba sirve para ver el comando de punta a punta antes de hacer el commit.
+Los tests automáticos de `tests/unit/test_telegram_bot.py` no necesitan un bot real. La prueba con un bot de prueba sirve para ver el comando de punta a punta antes de hacer el commit. Antes de llegar a este paso, probá el comando con el harness de [5.6](#56-probar-el-bot-sin-telegram-harness-de-testssupport): no necesita token ni red y detecta los errores que solo aparecen con la librería real.
 
 ### 5.3 Correr tests: un archivo, un test, las propiedades
 
@@ -592,6 +595,113 @@ cp tracker.db.bak-v1-20250101T030000000000Z tracker.db
 ```
 
 > **Atención:** `--mode restore` y `cp` reemplazan `tracker.db` sin pedir confirmación. Si dudás, guardá antes una copia: `cp tracker.db tracker.db.antes-del-restore`. Si usabas `JOBNEWS_DATA_DIR`, restaurá en esa carpeta (con la variable exportada), no en la raíz del repo.
+
+### 5.6 Probar el bot sin Telegram: harness de `tests/support`
+
+`tests/support/fake_telegram.py` corre el bot con la librería real de python-telegram-bot (`Application`, `ExtBot`, handlers, `CallbackContext`), pero reemplaza la conexión HTTP con Telegram por `FakeTelegramAPI`, que registra cada llamada a la Bot API y responde como Telegram. Cada corrida usa una base y una carpeta de salida temporales, y un Tailor falso.
+
+Qué protege: no usa red, token, `tracker.db`, `output_applications/` ni Gemini. No necesita Secrets.
+
+Qué NO prueba: la calidad de los documentos (el Tailor es falso), el polling (no detecta dos procesos con el mismo token) ni el formato con que Telegram muestra el mensaje.
+
+Usalo cuando cambies algo en `telegram_bot.py` y quieras ver qué mensajes manda el bot. Los tests de `tests/unit/` usan bots falsos escritos a mano y no detectan errores que solo aparecen con la librería real. Por ejemplo, `/regenerar` llegó a producción sin mandar los documentos: el bot usaba `Bot.bot` (el `User` del bot) en lugar del `Bot`, y cada envío fallaba con `TypeError`. Los tests unitarios pasaban; el harness lo muestra en la primera corrida.
+
+#### Desde la terminal
+
+Cada corrida crea una postulación de prueba. En los comandos y botones, `{id}` se reemplaza por su número.
+
+Dónde: [Mac] raíz del repo, venv activo.
+
+```bash
+python -m tests.support.fake_telegram "/regenerar {id}"
+```
+
+Las advertencias del bot (por ejemplo `Fallo al subir el CV`) y los logs de WeasyPrint salen por stderr. Para ver solo los mensajes del bot, agregá `2>/dev/null` al final del comando. Salida esperada:
+
+```text
+>>> command: /regenerar 1
+sendMessage (reply to #1): Generando el CV y la carta de la postulación #1. Puede tardar varios minutos; te aviso acá cuando estén listos.
+sendDocument (reply to #1) [files: document]: CV #1 - EM - Acme
+sendDocument (reply to #1) [files: document]: Carta de presentación #1 - EM - Acme
+--- application #1 status: drafted
+```
+
+Cada línea es una llamada del bot a Telegram: el método, a qué mensaje responde, si adjunta un archivo y el texto o el caption. La última línea muestra el estado final de la postulación. Si el bot no mandó nada, la salida dice `(the bot sent nothing)`.
+
+Opciones:
+
+| Opción | Qué hace | Valor por defecto |
+|---|---|---|
+| Argumentos sueltos | Mensajes a mandar, en orden. Ejemplo: `"/reintentar {id}"` | Ninguno |
+| `--press DATOS` | Toca un botón con ese `callback_data`. Ejemplo: `viewdocs:{id}` (Ver CV y Carta). Se puede repetir | Ninguno |
+| `--status ESTADO` | Estado inicial de la postulación de prueba | `drafted` |
+| `--no-documents` | La postulación arranca sin CV ni carta | Con documentos |
+| `--tailor RESULTADO` | Resultado del Tailor falso: `ok`, `fail`, `quota`, `veto` o `none` (generación no disponible en el proceso) | `ok` |
+| `--fail METODO` | Hace fallar siempre ese método de la Bot API, por ejemplo `sendDocument`. Se puede repetir | Ninguno |
+
+Ejemplos:
+
+```bash
+# Generar documentos que faltan
+python -m tests.support.fake_telegram --status needs_human --no-documents "/reintentar {id}"
+# Comentarios para el Tailor
+python -m tests.support.fake_telegram "/regenerar {id} Destacá más liderazgo"
+# Cuota de Gemini agotada
+python -m tests.support.fake_telegram --tailor quota "/regenerar {id}"
+# Botón Ver CV y Carta con la subida de archivos rota
+python -m tests.support.fake_telegram --press "viewdocs:{id}" --fail sendDocument
+# Estado que no permite generar
+python -m tests.support.fake_telegram --status applied "/regenerar {id}"
+```
+
+#### En un test
+
+Para dejar el comportamiento cubierto, escribí el test en `tests/integration/`. El ejemplo de referencia es `tests/integration/test_telegram_end_to_end.py`. El proyecto no usa pytest-asyncio: envolvé el escenario en una función `async` y corrélo con `asyncio.run`.
+
+```python
+import asyncio
+
+import pytest
+
+pytest.importorskip("telegram")
+
+from tests.support.fake_telegram import TelegramHarness, failing_tailor  # noqa: E402
+
+
+def test_regenerar_envia_los_documentos(tmp_path):
+    async def go():
+        async with TelegramHarness(tmp_path) as h:
+            app_id = h.add_application("drafted")
+            request_id = await h.command(f"/regenerar {app_id}")
+            return h, request_id
+
+    h, request_id = asyncio.run(go())
+    assert [c.method for c in h.sent] == ["sendMessage", "sendDocument", "sendDocument"]
+    assert all(c.reply_to == request_id for c in h.sent)
+```
+
+Qué ofrece `TelegramHarness`:
+
+| Elemento | Para qué sirve |
+|---|---|
+| `TelegramHarness(tmp_path, tailor=...)` | Crea el bot. `tailor` es el `run_one_tailor` falso: por defecto uno que genera CV y carta y pasa la postulación a `drafted`. Usá `failing_tailor(kind, reason)` para un fallo, o `None` para un proceso sin generación |
+| `add_application(status, with_documents=True)` | Inserta una postulación en ese estado y devuelve su número. Con documentos, escribe un PDF falso en la carpeta temporal |
+| `await command(texto, chat_id=None)` | Manda un mensaje como el usuario y devuelve su `message_id`. Espera a que terminen las generaciones en segundo plano. Con `chat_id` distinto del autorizado prueba un chat ajeno |
+| `await press(datos, chat_id=None)` | Toca un botón de una tarjeta y devuelve el `message_id` de la tarjeta |
+| `sent` | Lista de `ApiCall` visibles para el usuario (mensajes, documentos, fotos y ediciones). Cada una tiene `method`, `params`, `text` (texto o caption), `reply_to` y `files` |
+| `texts()` | Solo los textos de `sent` |
+| `status_of(app_id)` | Estado actual de la postulación en la base temporal |
+| `transcript()` | La misma salida que imprime la terminal; útil en un `print` cuando un test falla |
+| `api.fail(metodo, descripcion, times=1)` | Las próximas `times` llamadas a ese método fallan como un error de Telegram |
+| `db`, `plane` | La `TrackerDB` temporal y el `TelegramControlPlane`, para casos que el harness no cubre |
+
+Comprobá que el test detecta el error: rompé a propósito el código que cubre, corré el test y verificá que falla. Después restaurá el código.
+
+```bash
+python -m pytest tests/integration/test_telegram_end_to_end.py -q
+```
+
+> **Atención:** el harness reemplaza `OUTPUT_DIR` mientras dura el bloque `async with`. No lo uses fuera de ese bloque, ni corras código que escriba en `output_applications/` dentro de él esperando la carpeta real.
 
 ## 6. Probar en la VM (rama de feature)
 
