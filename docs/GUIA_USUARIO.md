@@ -1268,6 +1268,14 @@ Dónde: raíz del repo, venv activo. En Híbrido, corré el comando en la VM, do
 
    Verificación: el programa informa la postulación creada. Enviá `/revisar` cuando Tailor haya generado el borrador.
 
+**Ver dónde postulaste, con `--mode applied`**
+
+```bash
+python -m jobnews --mode applied
+```
+
+Imprime fecha, empresa y rol de cada postulación enviada, de la más reciente a la más antigua. La fecha es la de la primera vez que la postulación pasó a `applied`. Solo lee la base de datos local.
+
 **Regenerar el CV y la carta de un borrador, con `--mode regenerate`**
 
 Dónde: raíz del repo, venv activo, en la máquina donde está `tracker.db` (en Híbrido, la VM). Corré el comando con el `--id` de una postulación en `drafted`, `found` o `needs_human`. `--feedback` es opcional (hasta 1000 caracteres) y guía la nueva versión sin poder agregar hechos que no estén en tu CV maestro. Reemplazá los valores de ejemplo.
@@ -1289,6 +1297,7 @@ Solo responde el chat configurado en `TELEGRAM_CHAT_ID`. Los demás chats se ign
 | `/postular` | Muestra hasta 5 formularios en `ready_to_submit` esperando tu confirmación |
 | `/manual` | Muestra hasta 10 postulaciones en `needs_human` para hacer a mano |
 | `/entrevistas` | Muestra hasta 5 dossiers de entrevista en `prep_ready` |
+| `/postulaciones` | Lista dónde postulaste: fecha, empresa y rol (las 30 más recientes; la lista completa está en `--mode applied`) |
 | `/agregar` | Crea una oferta a mano ([5.3](#53-agregar-una-oferta-a-mano)) |
 | `/reintentar <id>` | Pide el CV y la carta de la postulación `<id>`. Si todavía no existen, el bot los genera ([5.4.1](#541-generar-el-cv-y-la-carta-a-pedido)) |
 | `/regenerar <id> [comentarios]` | Vuelve a generar el CV y la carta de una postulación en `drafted` y envía los nuevos. Los comentarios opcionales (hasta 1000 caracteres, por ejemplo `/regenerar 42 Destacá más liderazgo`) guían la nueva versión, sin poder agregar hechos que no estén en tu CV maestro. Reemplaza los documentos anteriores; si la generación falla, se conservan |
