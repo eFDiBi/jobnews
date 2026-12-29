@@ -682,6 +682,24 @@ class TrackerDB:
             )
             return [dict(row) for row in cur.fetchall()]
 
+    def get_applied_applications(self, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Applications that reached `applied`, newest first.
+
+        `applied_at` is the first transition to `applied` (from status_history).
+        `status` is the current status.
+        """
+        sql = (
+            "SELECT a.id, a.company, a.role_title, a.status, MIN(h.changed_at) AS applied_at "
+            "FROM applications a JOIN status_history h ON h.app_id = a.id AND h.to_status = 'applied' "
+            "GROUP BY a.id ORDER BY applied_at DESC, a.id DESC"
+        )
+        params: tuple = ()
+        if limit is not None:
+            sql += " LIMIT ?"
+            params = (limit,)
+        with self._connect() as conn:
+            return [dict(row) for row in conn.execute(sql, params).fetchall()]
+
     def get_active_applications_for_inbox(self) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             cur = conn.execute(

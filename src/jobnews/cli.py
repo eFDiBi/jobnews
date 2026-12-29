@@ -40,7 +40,7 @@ from jobnews.roles import Role, agents_for_role, resolve_role, set_active_role
 
 logger = logging.getLogger(__name__)
 
-MODES = ("once", "daemon", "demo", "backtest", "login", "worker", "backup", "restore", "add", "regenerate")
+MODES = ("once", "daemon", "demo", "backtest", "login", "worker", "backup", "restore", "add", "regenerate", "applied")
 # Modes added by the cloud-hybrid deployment.
 CLOUD_MODES = ("worker", "backup", "restore")
 
@@ -858,6 +858,21 @@ async def run_add_mode(args: argparse.Namespace) -> int:
         return _add_error(f"Error: tracker database unavailable: {exc}")
 
 
+def run_applied_mode(args: argparse.Namespace) -> int:
+    """`--mode applied`: list where I applied (date, company, role). Read-only."""
+    try:
+        rows = TrackerDB(config_module.DB_PATH).get_applied_applications()
+    except (DatabaseError, sqlite3.Error) as exc:
+        return _add_error(f"Error: tracker database unavailable: {exc}")
+    if not rows:
+        print("No applications sent yet.")
+        return 0
+    print("DATE\tCOMPANY\tROLE")
+    for line in telegram_bot.format_applied_lines(rows):
+        print(line.replace(" | ", "\t"))
+    return 0
+
+
 async def _dispatch(args: argparse.Namespace) -> int:
     if args.mode == "login":
         # Browser only: no brain, DB or Gmail are built.
@@ -879,6 +894,8 @@ async def _dispatch(args: argparse.Namespace) -> int:
         return await run_worker_mode(args)
     if args.mode == "add":
         return await run_add_mode(args)
+    if args.mode == "applied":
+        return run_applied_mode(args)
     role = _resolve_role_from_args(args)
     if role is Role.CLOUD:
         check_cloud_secret_perms()

@@ -128,9 +128,20 @@ BOT_COMMANDS = (
     ("manual", "Postulaciones para hacer a mano"),
     ("entrevistas", "Dossiers de entrevista listos"),
     ("agregar", "Agregar una oferta a mano"),
+    ("postulaciones", "Dónde postulé: empresa, rol y fecha"),
     ("reintentar", "Reenviar o generar el CV y la carta de una postulación (/reintentar <id>)"),
     ("regenerar", "Volver a generar el CV y la carta de un borrador (/regenerar <id> [comentarios])"),
 )
+
+
+APPLIED_LIMIT = 30
+
+
+def format_applied_lines(rows: list) -> list:
+    """One plain-text line per application: date, company, role."""
+    return [
+        f"{str(r['applied_at'])[:10]} | {r['company']} | {r['role_title']}" for r in rows
+    ]
 
 
 def build_start_help() -> str:
@@ -373,6 +384,21 @@ class TelegramControlPlane:
                 f"*Notas:* {item.get('notes') or 'Sin notas'}"
             )
             await update.message.reply_text(msg, parse_mode=MARKDOWN)
+
+    async def cmd_postulaciones(self, update: Any, context: Any) -> None:
+        if not self._is_authorized(self._chat_id_of(update)):
+            return
+        rows = self.db.get_applied_applications()
+        if not rows:
+            await update.message.reply_text("Todavía no registraste postulaciones enviadas.")
+            return
+        shown = rows[:APPLIED_LIMIT]
+        text = f"Postulaciones enviadas ({len(rows)}):\nFecha | Empresa | Rol\n" + "\n".join(
+            format_applied_lines(shown)
+        )
+        if len(rows) > len(shown):
+            text += f"\n... y {len(rows) - len(shown)} más (usá la CLI: --mode applied)"
+        await update.message.reply_text(text)
 
     async def cmd_postular(self, update: Any, context: Any) -> None:
         if not self._is_authorized(self._chat_id_of(update)):
@@ -1026,6 +1052,7 @@ class TelegramControlPlane:
         app.add_handler(CommandHandler("manual", self.cmd_manual))
         app.add_handler(CommandHandler("entrevistas", self.cmd_entrevistas))
         app.add_handler(CommandHandler("agregar", self.cmd_agregar))
+        app.add_handler(CommandHandler("postulaciones", self.cmd_postulaciones))
         app.add_handler(CommandHandler("reintentar", self.cmd_reintentar))
         app.add_handler(CommandHandler("regenerar", self.cmd_regenerar))
         app.add_handler(CallbackQueryHandler(self.handle_callback))
