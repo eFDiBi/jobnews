@@ -928,6 +928,46 @@ def test_manual_apply_card_and_manual_ok(plane, db):
     assert db.get_by_id(app_id)["status"] == "applied"
 
 
+def test_manual_apply_card_escapes_markdown_in_dynamic_fields(plane):
+    item = {
+        "id": 5, "role_title": "Dev_Ops *Sr*", "company": "Acme_Corp [x]",
+        "url": "https://x.com/job_id_1?a=*", "notes": "falló `form` en step_2",
+    }
+    run(plane.send_manual_apply_card(plane.application.bot, int(CHAT), item))
+    text = plane.application.bot.sent[-1][1]["text"]
+    assert "Dev\\_Ops \\*Sr\\*" in text
+    assert "Acme\\_Corp \\[x]" in text
+    assert "job\\_id\\_1" in text
+    assert "step\\_2" in text and "\\`form\\`" in text
+
+
+def test_callback_on_card_with_special_chars_uses_escaped_markdown_v2(plane, db):
+    app_id = seed(db, "ready_to_submit")
+    upd = cb_update(int(CHAT), f"manual_ok:{app_id}")
+    # Telegram's own re-escaped rendering of a card whose URL contains underscores.
+    upd.callback_query.message.text_markdown_v2 = "*URL:* https://x.com/job\\_id\\_1"
+    modes = []
+
+    async def edit(text, parse_mode=None):
+        upd.callback_query.edits.append(("text", text))
+        modes.append(parse_mode)
+
+    upd.callback_query.edit_message_text = edit
+    run(plane.handle_callback(upd, None))
+    text = upd.callback_query.edits[0][1]
+    assert modes == ["MarkdownV2"]
+    assert text.startswith("*URL:* https://x.com/job\\_id\\_1")
+    assert text.endswith("*POSTULACIÓN MANUAL CONFIRMADA* \\(`applied`\\)\\.")
+
+
+def test_callback_fallback_escapes_plain_text(plane, db):
+    app_id = seed(db, "ready_to_submit")
+    upd = cb_update(int(CHAT), f"submit_ok:{app_id}")
+    upd.callback_query.message.text = "url job_id_1 (x)"
+    run(plane.handle_callback(upd, None))
+    assert upd.callback_query.edits[0][1].startswith("url job\\_id\\_1 \\(x\\)")
+
+
 # ---------------------------------------------------------------- manual-job-entry 6.4: draft card origin
 def _draft_card_text(**overrides):
     plane = telegram_bot.TelegramControlPlane(

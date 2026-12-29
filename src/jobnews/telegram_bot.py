@@ -34,6 +34,20 @@ logger = logging.getLogger(__name__)
 MARKDOWN = "Markdown"
 
 
+def _md_v2(legacy: str) -> str:
+    """Convert a small legacy-Markdown string (*bold*, `code`) to escaped MarkdownV2."""
+    from telegram.helpers import escape_markdown
+
+    out = []
+    for part in re.split(r"(\*[^*]+\*|`[^`]+`)", legacy):
+        if len(part) > 2 and part[0] in "*`" and part[-1] == part[0]:
+            kind = "code" if part[0] == "`" else None
+            out.append(part[0] + escape_markdown(part[1:-1], version=2, entity_type=kind) + part[0])
+        else:
+            out.append(escape_markdown(part, version=2))
+    return "".join(out)
+
+
 def _md(value: Any) -> str:
     """Escape user/LLM-provided text for Telegram legacy Markdown."""
     return re.sub(r"([_*`\[])", r"\\\1", str(value))
@@ -974,12 +988,17 @@ class TelegramControlPlane:
             await message.reply_text(f"No encontré la postulación #{app_id}.")
             return
 
-        base_txt = getattr(message, "caption", None) or getattr(message, "text", None) or ""
-        text = f"{base_txt}\n\n{suffix}"
+        # The message's plain text lost its formatting markers, so re-sending it as
+        # legacy Markdown breaks on "_", "*", etc. Rebuild it as escaped MarkdownV2.
         if getattr(message, "caption", None):
-            await query.edit_message_caption(caption=text, parse_mode=MARKDOWN)
+            base_txt = getattr(message, "caption_markdown_v2", None) or _md_v2(message.caption)
         else:
-            await query.edit_message_text(text=text, parse_mode=MARKDOWN)
+            base_txt = getattr(message, "text_markdown_v2", None) or _md_v2(getattr(message, "text", None) or "")
+        text = f"{base_txt}\n\n{_md_v2(suffix)}"
+        if getattr(message, "caption", None):
+            await query.edit_message_caption(caption=text, parse_mode="MarkdownV2")
+        else:
+            await query.edit_message_text(text=text, parse_mode="MarkdownV2")
 
     # -- application lifecycle --------------------------------------------
     def build_application(self) -> Any:
