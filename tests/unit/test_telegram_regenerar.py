@@ -87,6 +87,31 @@ def test_regenerar_passes_feedback_to_the_tailor(tmp_path):
     assert spy.calls == [(app_id, True, "Destacá más liderazgo\ny acortá la carta")]
 
 
+class _BotUser:
+    """Like telegram.User: its send shortcuts take no ``chat_id``."""
+
+    async def send_message(self, text, **kw):
+        raise AssertionError("sent through Bot.bot (the bot's User) instead of the Bot")
+
+    send_document = send_message
+
+
+class _BotWithUser(RecordingBot):
+    """Like telegram.Bot, which exposes its own User as ``.bot``."""
+
+    bot = _BotUser()
+
+
+def test_regenerar_delivers_through_the_bot_not_its_user(tmp_path):
+    app_id, _, plane, _ = _setup(tmp_path, "drafted")
+    bot = _BotWithUser()
+    _run(plane, bot, f"/regenerar {app_id}")
+    texts = [kw.get("text") or kw.get("caption") for _, kw in bot.sent]
+    assert texts[0].startswith("Generando")
+    assert len(texts) == 3  # progress notice + CV outcome + cover letter
+    assert any(kind == "document" for kind, _ in bot.sent)
+
+
 def test_regenerar_rejects_feedback_over_the_limit(tmp_path):
     app_id, spy, plane, bot = _setup(tmp_path, "drafted")
     _run(plane, bot, f"/regenerar {app_id} " + "x" * (telegram_bot.MAX_FEEDBACK_CHARS + 1))

@@ -263,6 +263,14 @@ class _RedactingBot:
 
 def _redacting(bot: Any) -> Any:
     return bot if bot is None or isinstance(bot, _RedactingBot) else _RedactingBot(bot)
+def _bot_from(context_or_bot: Any) -> Any:
+    """Redacting bot from a CallbackContext or a bot.
+    A bot is never unwrapped: ``telegram.Bot.bot`` is the bot's own ``User``, whose
+    ``send_message`` shortcut rejects ``chat_id`` (TypeError on every send).
+    """
+    if hasattr(context_or_bot, "send_message"):
+        return _redacting(context_or_bot)
+    return _redacting(getattr(context_or_bot, "bot", context_or_bot))
 
 
 class TelegramControlPlane:
@@ -475,7 +483,7 @@ class TelegramControlPlane:
     async def send_ready_to_submit_card(self, context_or_bot: Any, chat_id: Any, item: Dict[str, Any]) -> None:
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        bot = _bot_from(context_or_bot)
         stored_shot = item.get("screenshot_path") or ""
         shot_path = artifact_path(stored_shot) if stored_shot else Path("")
         caption = (
@@ -515,7 +523,7 @@ class TelegramControlPlane:
         """Fallback when Apply could not run (LLM error, CAPTCHA, login...): apply by hand."""
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        bot = _bot_from(context_or_bot)
         text = (
             f"*POSTULACIÓN MANUAL #{item['id']}*\n"
             f"*Puesto:* {_md(item.get('role_title'))}\n"
@@ -573,7 +581,7 @@ class TelegramControlPlane:
                 ],
             ]
         )
-        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        bot = _bot_from(context_or_bot)
         await bot.send_message(chat_id=chat_id, text=text, parse_mode=MARKDOWN, reply_markup=keyboard)
 
     async def send_text(self, text: str) -> None:
@@ -665,7 +673,7 @@ class TelegramControlPlane:
 
         With ``regenerate`` existing documents are not resent: they are replaced by a new generation.
         """
-        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        bot = _bot_from(context_or_bot)
         item = self.db.get_by_id(app_id)
         logger.info(
             "Solicitud de documentos #%s (origen: %s, chat: %s, estado: %s)",
@@ -831,7 +839,7 @@ class TelegramControlPlane:
         self, context_or_bot: Any, chat_id: Any, app_id: int, request_message: Any = None
     ) -> None:
         """Send the tailored CV, then the cover letter, for one application."""
-        bot = _redacting(getattr(context_or_bot, "bot", context_or_bot))
+        bot = _bot_from(context_or_bot)
         item = self.db.get_by_id(app_id)
         if not item:
             await self._reply(bot, chat_id, f"No encontré la postulación #{app_id}.", request_message)
